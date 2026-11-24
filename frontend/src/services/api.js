@@ -7,7 +7,8 @@ export class ApiError extends Error {
     }
 }
 
-async function fetchJson(path, options = {}) {
+// baseUrl пуст в браузере (запрос идёт через тот же origin) и задан на сервере Nuxt при SSR.
+async function fetchJson(baseUrl, path, options = {}) {
     const { json, signal, ...init } = options;
     const controller = new AbortController();
     const abort = () => controller.abort();
@@ -17,7 +18,7 @@ async function fetchJson(path, options = {}) {
     try {
         const headers = new Headers(init.headers);
         if (json !== undefined) headers.set("Content-Type", "application/json");
-        const response = await fetch(`/api${path}`, {
+        const response = await fetch(`${baseUrl}/api${path}`, {
             ...init,
             headers,
             body: json === undefined ? undefined : JSON.stringify(json),
@@ -61,8 +62,9 @@ async function fetchJson(path, options = {}) {
     }
 }
 
-export function createApiClient({ getSession, updateTokens, expireSession }) {
+export function createApiClient({ getSession, updateTokens, expireSession, baseUrl = "" }) {
     let refreshing = null;
+    const publicRequest = (path, options) => fetchJson(baseUrl, path, options);
 
     function checkSession(version) {
         if (getSession().version !== version) {
@@ -73,7 +75,7 @@ export function createApiClient({ getSession, updateTokens, expireSession }) {
     async function refresh(version) {
         if (!refreshing || refreshing.version !== version) {
             const refreshToken = getSession().tokens?.refreshToken;
-            const pending = fetchJson("/auth/refresh", {
+            const pending = publicRequest("/auth/refresh", {
                 method: "POST",
                 json: { refreshToken }
             })
@@ -102,7 +104,7 @@ export function createApiClient({ getSession, updateTokens, expireSession }) {
         const send = () => {
             const headers = new Headers(options.headers);
             headers.set("Authorization", `Bearer ${getSession().tokens?.accessToken}`);
-            return fetchJson(path, { ...options, headers });
+            return publicRequest(path, { ...options, headers });
         };
         try {
             const result = await send();
@@ -124,5 +126,5 @@ export function createApiClient({ getSession, updateTokens, expireSession }) {
         }
     }
 
-    return { request, publicRequest: fetchJson };
+    return { request, publicRequest };
 }

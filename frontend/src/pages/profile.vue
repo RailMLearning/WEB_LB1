@@ -1,25 +1,18 @@
 <script setup>
-import { onMounted, ref } from "vue";
 import { useAuthStore } from "../stores/auth.js";
 import PageHeading from "../components/PageHeading.vue";
 import AppNotice from "../components/AppNotice.vue";
 import LoadingState from "../components/LoadingState.vue";
 
+definePageMeta({ requiresAuth: true, title: "Мой профиль" });
+
 const auth = useAuthStore();
-const loading = ref(true);
-const error = ref("");
-async function load() {
-    loading.value = true;
-    error.value = "";
-    try {
-        await auth.loadProfile();
-    } catch (reason) {
-        error.value = reason.message;
-    } finally {
-        loading.value = false;
-    }
-}
-onMounted(load);
+// При SSR и гидратации профиль уже загружен в middleware, второй запрос не нужен.
+// При переходе внутри приложения профиль запрашивается заново, чтобы показать текущую роль.
+const { status, error, refresh } = useLazyAsyncData("profile", () => auth.loadProfile(), {
+    server: false,
+    immediate: !useNuxtApp().isHydrating
+});
 </script>
 
 <template>
@@ -28,7 +21,7 @@ onMounted(load);
         description="Данные аккаунта и доступные действия."
     />
     <LoadingState
-        v-if="loading"
+        v-if="status === 'pending'"
         label="Загружаем профиль…"
     />
     <section
@@ -38,7 +31,7 @@ onMounted(load);
         <AppNotice
             v-if="error"
             kind="error"
-            >{{ error }}</AppNotice
+            >{{ error.message }}</AppNotice
         >
         <template v-if="auth.user">
             <div class="profile-title">
@@ -76,7 +69,7 @@ onMounted(load);
         </template>
         <button
             class="button button-secondary"
-            @click="load"
+            @click="refresh()"
         >
             Обновить данные
         </button>

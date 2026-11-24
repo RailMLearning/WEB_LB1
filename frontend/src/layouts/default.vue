@@ -1,77 +1,46 @@
 <script setup>
-import { computed, watch } from "vue";
-import { RouterLink, RouterView, useRoute, useRouter } from "vue-router";
-import { useAuthStore } from "./stores/auth.js";
-import { useStudentsStore } from "./stores/students.js";
-import AppIcon from "./components/AppIcon.vue";
-import AppNotice from "./components/AppNotice.vue";
+import { computed } from "vue";
+import { useAuthStore } from "../stores/auth.js";
+import AppIcon from "../components/AppIcon.vue";
+import AppNotice from "../components/AppNotice.vue";
 
 const auth = useAuthStore();
-const students = useStudentsStore();
 const route = useRoute();
-const router = useRouter();
-const guestLayout = computed(() => Boolean(route.meta.guestOnly));
 const initials = computed(() => auth.user?.username.slice(0, 2).toUpperCase() || "");
-
-watch(
-    () => auth.isAuthenticated,
-    signedIn => {
-        if (!signedIn) {
-            students.reset();
-            if (route.meta.requiresAuth) {
-                router.replace({ name: "login", query: { redirect: route.fullPath } });
-            }
-        }
-    }
-);
 
 async function signOut() {
     await auth.logout();
-    await router.replace("/login");
+    await navigateTo("/login", { replace: true });
 }
 </script>
 
 <template>
-    <a
-        class="skip-link"
-        href="#main-content"
-        >К содержимому</a
-    >
-    <div
-        v-if="guestLayout"
-        class="guest-layout"
-    >
-        <RouterView :key="route.path" />
-    </div>
-    <div
-        v-else
-        class="app-layout"
-    >
+    <div class="app-layout">
         <aside class="sidebar">
-            <RouterLink
+            <NuxtLink
                 to="/students"
                 class="brand"
             >
                 <span class="brand-mark"><AppIcon name="building" /></span>
                 <span>Общежитие<span class="brand-subtitle">Учёт студентов</span></span>
-            </RouterLink>
+            </NuxtLink>
             <nav
                 aria-label="Главная навигация"
                 class="navigation"
             >
-                <RouterLink
+                <NuxtLink
                     to="/students"
                     :class="{ active: route.path.startsWith('/students') }"
                 >
                     <AppIcon name="users" /> Студенты
-                </RouterLink>
-                <RouterLink
+                </NuxtLink>
+                <NuxtLink
                     v-if="auth.isAuthenticated"
                     to="/profile"
                 >
                     <AppIcon name="user" /> Мой профиль
-                </RouterLink>
-                <RouterLink to="/docs"><AppIcon name="book" /> Документация API</RouterLink>
+                </NuxtLink>
+                <NuxtLink to="/docs"><AppIcon name="book" /> Документация API</NuxtLink>
             </nav>
             <div class="sidebar-bottom">
                 <template v-if="auth.isAuthenticated">
@@ -88,11 +57,11 @@ async function signOut() {
                         <AppIcon name="logout" />
                     </button>
                 </template>
-                <RouterLink
+                <NuxtLink
                     v-else
                     class="button button-primary"
                     to="/login"
-                    >Войти</RouterLink
+                    >Войти</NuxtLink
                 >
             </div>
         </aside>
@@ -116,7 +85,7 @@ async function signOut() {
                 >
                     {{ auth.initializationError }}
                 </AppNotice>
-                <RouterView :key="route.path" />
+                <slot />
             </main>
         </div>
     </div>

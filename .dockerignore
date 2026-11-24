@@ -15,3 +15,8 @@ blobs
 dist
 test-results
 playwright-report
+frontend/.nuxt
+frontend/.output
+.claude
+claude_html
+**/node_modules

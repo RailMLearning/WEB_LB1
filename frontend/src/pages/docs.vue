@@ -5,6 +5,8 @@ import AppNotice from "../components/AppNotice.vue";
 import LoadingState from "../components/LoadingState.vue";
 import "swagger-ui-dist/swagger-ui.css";
 
+definePageMeta({ title: "API" });
+
 const container = ref(null);
 const loading = ref(true);
 const error = ref("");
@@ -14,9 +16,13 @@ onUnmounted(() => {
 });
 onMounted(async () => {
     try {
-        const { default: SwaggerUI } = await import("swagger-ui-dist/swagger-ui-es-bundle.js");
+        // Код Swagger UI и описание API загружаются одновременно, а не друг за другом.
+        const [{ default: SwaggerUI }, spec] = await Promise.all([
+            import("swagger-ui-dist/swagger-ui-es-bundle.js"),
+            $fetch("/api/openapi.json")
+        ]);
         if (!active) return;
-        SwaggerUI({ url: "/api/openapi.json", domNode: container.value, deepLinking: true });
+        SwaggerUI({ spec, domNode: container.value, deepLinking: true });
     } catch {
         if (active) error.value = "Не удалось открыть документацию API.";
     } finally {

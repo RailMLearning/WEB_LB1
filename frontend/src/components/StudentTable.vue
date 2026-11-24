@@ -1,5 +1,4 @@
 <script setup>
-import { RouterLink } from "vue-router";
 import { formatDate } from "../services/validation.js";
 import AppIcon from "./AppIcon.vue";
 defineProps({ students: Array, isAdmin: Boolean, loading: Boolean });
@@ -32,11 +31,11 @@ defineEmits(["delete"]);
                     :data-isu="student.isu"
                 >
                     <td>
-                        <RouterLink
+                        <NuxtLink
                             :to="`/students/${student.isu}`"
                             class="student-name"
                         >
-                            {{ student.fio }} </RouterLink
+                            {{ student.fio }} </NuxtLink
                         ><span class="student-id">ИСУ {{ student.isu }}</span>
                     </td>
                     <td>{{ student.grid }}</td>
@@ -54,12 +53,12 @@ defineEmits(["delete"]);
                             v-if="isAdmin"
                             class="row-actions"
                         >
-                            <RouterLink
+                            <NuxtLink
                                 :to="`/students/${student.isu}/edit`"
                                 class="icon-button"
                                 :aria-label="`Изменить: ${student.fio}`"
                                 ><AppIcon name="edit"
-                            /></RouterLink>
+                            /></NuxtLink>
                             <button
                                 class="icon-button danger-text"
                                 :disabled="loading"
@@ -69,14 +68,14 @@ defineEmits(["delete"]);
                                 <AppIcon name="trash" />
                             </button>
                         </div>
-                        <RouterLink
+                        <NuxtLink
                             v-else
                             :to="`/students/${student.isu}`"
                             class="icon-button"
                             :aria-label="`Подробнее: ${student.fio}`"
                         >
                             <AppIcon name="arrow" />
-                        </RouterLink>
+                        </NuxtLink>
                     </td>
                 </tr>
             </tbody>

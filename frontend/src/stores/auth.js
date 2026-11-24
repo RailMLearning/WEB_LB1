@@ -2,20 +2,16 @@ import { computed, ref } from "vue";
 import { defineStore } from "pinia";
 import { ApiError, createApiClient } from "../services/api.js";
 
-const storageKey = "studentAuth";
-
-function readSession() {
-    try {
-        const saved = JSON.parse(sessionStorage.getItem(storageKey));
-        return saved?.accessToken && saved?.refreshToken ? saved : null;
-    } catch {
-        return null;
-    }
-}
-
 export const useAuthStore = defineStore("auth", () => {
-    const tokens = ref(readSession());
-    const user = ref(tokens.value?.user || null);
+    // Токены лежат в cookie: сервер Nuxt читает их из запроса и рендерит страницу уже для
+    // вошедшего пользователя. В Java они по-прежнему уходят заголовком Authorization.
+    // Из хранилища tokens не возвращается, поэтому в HTML страницы токены не попадают.
+    const tokens = useCookie("studentAuth", {
+        sameSite: "lax",
+        secure: useRequestURL().protocol === "https:",
+        default: () => null
+    });
+    const user = ref(null);
     const notice = ref("");
     const initializationError = ref("");
     const initialized = ref(false);
@@ -26,17 +22,14 @@ export const useAuthStore = defineStore("auth", () => {
     const isAdmin = computed(() => user.value?.role === "ADMIN");
 
     function persist(next) {
-        tokens.value = next;
+        tokens.value = next
+            ? { accessToken: next.accessToken, refreshToken: next.refreshToken }
+            : null;
         user.value = next?.user || null;
-        try {
-            if (next) sessionStorage.setItem(storageKey, JSON.stringify(next));
-            else sessionStorage.removeItem(storageKey);
-        } catch {
-            notice.value = "Браузер запретил сохранение сеанса. После обновления потребуется вход.";
-        }
     }
 
     const client = createApiClient({
+        baseUrl: import.meta.server ? useRuntimeConfig().apiBase : "",
         getSession: () => ({ tokens: tokens.value, version }),
         updateTokens: persist,
         expireSession: () => {

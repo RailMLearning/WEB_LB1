@@ -1,6 +1,5 @@
 <script setup>
 import { reactive } from "vue";
-import { RouterLink } from "vue-router";
 import { emptyStudent, validateStudent } from "../services/validation.js";
 
 const props = defineProps({ initial: Object, busy: Boolean, serverErrors: Object });
@@ -131,12 +130,12 @@ function submit() {
                     ></span>
                     {{ busy ? "Сохраняем…" : "Сохранить" }}
                 </button>
-                <RouterLink
+                <NuxtLink
                     class="button button-secondary"
                     :class="{ 'disabled-link': busy }"
                     :aria-disabled="busy"
                     to="/students"
-                    >Отмена</RouterLink
+                    >Отмена</NuxtLink
                 >
             </div>
         </fieldset>

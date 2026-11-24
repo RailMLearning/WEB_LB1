@@ -1,16 +1,16 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import { RouterLink } from "vue-router";
-import { useAuthStore } from "../stores/auth.js";
-import { useStudentsStore } from "../stores/students.js";
-import { deleteStudent } from "../services/students.js";
-import PageHeading from "../components/PageHeading.vue";
-import StudentFilters from "../components/StudentFilters.vue";
-import StudentTable from "../components/StudentTable.vue";
-import ConfirmDialog from "../components/ConfirmDialog.vue";
-import AppNotice from "../components/AppNotice.vue";
-import AppIcon from "../components/AppIcon.vue";
-import LoadingState from "../components/LoadingState.vue";
+import { useAuthStore } from "../../stores/auth.js";
+import { useStudentsStore } from "../../stores/students.js";
+import PageHeading from "../../components/PageHeading.vue";
+import StudentFilters from "../../components/StudentFilters.vue";
+import StudentTable from "../../components/StudentTable.vue";
+import ConfirmDialog from "../../components/ConfirmDialog.vue";
+import AppNotice from "../../components/AppNotice.vue";
+import AppIcon from "../../components/AppIcon.vue";
+import LoadingState from "../../components/LoadingState.vue";
+
+definePageMeta({ requiresAuth: true, title: "Студенты" });
 
 const auth = useAuthStore();
 const store = useStudentsStore();
@@ -21,6 +21,9 @@ const success = ref("");
 const pages = computed(() => Math.max(1, Math.ceil(store.total / store.query.size)));
 const first = computed(() => (store.total ? store.query.page * store.query.size + 1 : 0));
 const last = computed(() => Math.min((store.query.page + 1) * store.query.size, store.total));
+// При SSR список загружается на сервере и приходит в HTML. В браузере его ведёт поток
+// RxJS из хранилища: поиск, фильтры, сверка с сервером.
+if (import.meta.server) await store.load();
 let disconnect;
 onMounted(() => {
     disconnect = store.connect();
@@ -42,7 +45,7 @@ async function remove() {
     deleting.value = true;
     deleteError.value = "";
     try {
-        await deleteStudent(selected.value.isu);
+        await store.deleteStudent(selected.value.isu);
         selected.value = null;
         success.value = "Запись студента удалена.";
         store.reload();
@@ -59,13 +62,13 @@ async function remove() {
         title="Студенты"
         description="Заселение, комнаты и информация о студентах."
     >
-        <RouterLink
+        <NuxtLink
             v-if="auth.isAdmin"
             to="/students/new"
             class="button button-primary"
         >
             <AppIcon name="plus" /> Добавить студента
-        </RouterLink>
+        </NuxtLink>
     </PageHeading>
     <AppNotice v-if="!auth.isAdmin"
         >Доступен просмотр записей. Изменения вносит администратор.</AppNotice

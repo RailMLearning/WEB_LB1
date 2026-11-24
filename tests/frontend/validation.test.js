@@ -5,7 +5,7 @@ import {
     validateAuth,
     validateStudent
 } from "../../frontend/src/services/validation.js";
-import { safeRedirect } from "../../frontend/src/router.js";
+import { safeRedirect } from "../../frontend/src/utils/safeRedirect.js";
 
 function student() {
     return {

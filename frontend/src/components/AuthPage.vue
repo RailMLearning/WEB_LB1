@@ -1,8 +1,6 @@
 <script setup>
 import { ref } from "vue";
-import { RouterLink, useRoute, useRouter } from "vue-router";
 import { useAuthStore } from "../stores/auth.js";
-import { safeRedirect } from "../router.js";
 import { fieldErrors } from "../services/validation.js";
 import AppIcon from "../components/AppIcon.vue";
 import AppNotice from "../components/AppNotice.vue";
@@ -11,7 +9,6 @@ import AuthForm from "../components/AuthForm.vue";
 const props = defineProps({ registering: Boolean });
 const auth = useAuthStore();
 const route = useRoute();
-const router = useRouter();
 const busy = ref(false);
 const message = ref("");
 const errors = ref({});
@@ -24,7 +21,7 @@ async function submit(data) {
     try {
         if (props.registering) await auth.register(data);
         else await auth.login(data);
-        await router.replace(safeRedirect(route.query.redirect));
+        await navigateTo(safeRedirect(route.query.redirect), { replace: true });
     } catch (error) {
         message.value = error.message;
         errors.value = fieldErrors(error);
@@ -40,13 +37,13 @@ async function submit(data) {
         class="auth-page"
     >
         <section class="auth-intro">
-            <RouterLink
+            <NuxtLink
                 to="/"
                 class="brand"
             >
                 <span class="brand-mark"><AppIcon name="building" /></span>
                 <span>Общежитие</span>
-            </RouterLink>
+            </NuxtLink>
             <div class="auth-intro-copy">
                 <div
                     class="building-drawing"
@@ -78,7 +75,9 @@ async function submit(data) {
                         : "Войдите, чтобы открыть список студентов."
                 }}
             </p>
-            <AppNotice v-if="auth.notice">{{ auth.notice }}</AppNotice>
+            <AppNotice v-if="auth.notice || route.query.expired">{{
+                auth.notice || "Сеанс истёк. Войдите снова."
+            }}</AppNotice>
             <AppNotice
                 v-if="message"
                 kind="error"
@@ -93,12 +92,12 @@ async function submit(data) {
             />
             <p class="auth-switch">
                 {{ registering ? "Уже есть аккаунт?" : "Нет аккаунта?" }}
-                <RouterLink
+                <NuxtLink
                     :to="{
                         path: registering ? '/login' : '/register',
                         query: route.query
                     }"
-                    >{{ registering ? "Войти" : "Зарегистрироваться" }}</RouterLink
+                    >{{ registering ? "Войти" : "Зарегистрироваться" }}</NuxtLink
                 >
             </p>
         </section>

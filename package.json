@@ -2,28 +2,27 @@
     "private": true,
     "type": "module",
     "dependencies": {
+        "@pinia/nuxt": "0.11.3",
+        "nuxt": "4.6.4",
         "pinia": "3.0.4",
         "rxjs": "7.8.2",
         "swagger-ui-dist": "5.17.14",
-        "vue": "3.5.45",
-        "vue-router": "4.6.4"
+        "vue": "3.5.45"
     },
     "scripts": {
-        "start": "vite --host 0.0.0.0",
-        "dev": "vite --host 0.0.0.0",
-        "build": "vite build",
-        "preview": "vite preview --host 0.0.0.0",
+        "start": "node frontend/.output/server/index.mjs",
+        "dev": "nuxt dev frontend --dotenv ../.env",
+        "build": "nuxt build frontend",
+        "preview": "node frontend/.output/server/index.mjs",
         "setup": "node tools/setup-env.mjs",
         "start:lab3": "node server.cjs",
         "test": "npm run test:unit",
         "test:unit": "node --test tests/frontend/*.test.js",
         "test:api": "python tools/check-lab3.py",
-        "test:ui": "node tools/check-lab4-ui.cjs",
+        "test:ui": "node tools/check-lab5-ui.cjs",
         "test:ui:lab3": "node tools/check-lab3-ui.cjs"
     },
     "devDependencies": {
-        "@vitejs/plugin-vue": "6.0.10",
-        "playwright": "1.58.2",
-        "vite": "7.3.8"
+        "playwright": "1.58.2"
     }
 }
