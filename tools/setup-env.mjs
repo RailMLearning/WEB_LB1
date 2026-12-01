@@ -1,17 +1,26 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const target = fileURLToPath(new URL("../.env", import.meta.url));
+const secret = () => randomBytes(32).toString("base64");
 if (existsSync(target)) {
-    console.log(".env already exists; unchanged.");
+    const config = readFileSync(target, "utf8");
+    const values = [...config.matchAll(/^[ \t]*REALTIME_SERVICE_SECRET=([^\r\n]*)/gm)];
+    const value = values.at(-1)?.[1]?.trim();
+    if (value) {
+        console.log(".env already exists; unchanged.");
+    } else {
+        appendFileSync(target, `\nREALTIME_SERVICE_SECRET=${secret()}\n`);
+        console.log("REALTIME_SERVICE_SECRET added to .env.");
+    }
 } else {
-    const secret = () => randomBytes(32).toString("base64");
     const lines = [
         "DB_NAME=students",
         "DB_USER=students",
         `DB_PASSWORD=${secret()}`,
         `JWT_SECRET=${secret()}`,
+        `REALTIME_SERVICE_SECRET=${secret()}`,
         "JWT_ISSUER=students-lab",
         "ACCESS_TOKEN_SECONDS=900",
         "REFRESH_TOKEN_SECONDS=604800",

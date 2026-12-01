@@ -1,0 +1,45 @@
+services:
+  web:
+    ports: !reset []
+    environment:
+      REALTIME_SERVICE_SECRET: ${REALTIME_SERVICE_SECRET:?Run npm run setup}
+  frontend:
+    ports: !reset []
+    environment:
+      NUXT_PUBLIC_REALTIME_ENABLED: "true"
+  realtime:
+    build:
+      context: .
+      dockerfile: realtime/Dockerfile
+    environment:
+      JAVA_API_BASE: http://web:8080
+      REALTIME_SERVICE_SECRET: ${REALTIME_SERVICE_SECRET:?Run npm run setup}
+    volumes:
+      - lab6-audit:/data
+    depends_on:
+      web:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:8090/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  nginx:
+    image: nginx:1.28-alpine
+    ports:
+      - "${FRONTEND_PORT:-8080}:8080"
+    volumes:
+      - ./realtime/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      frontend:
+        condition: service_healthy
+        restart: true
+      realtime:
+        condition: service_healthy
+        restart: true
+      web:
+        condition: service_healthy
+        restart: true
+
+volumes:
+  lab6-audit:

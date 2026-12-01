@@ -227,3 +227,5 @@ playwright-report/
 # Nuxt
 .nuxt/
 .output/
+
+/realtime-data/

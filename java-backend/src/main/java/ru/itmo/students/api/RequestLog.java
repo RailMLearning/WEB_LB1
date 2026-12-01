@@ -15,9 +15,10 @@ public class RequestLog implements ContainerRequestFilter, ContainerResponseFilt
     }
 
     public void filter(ContainerRequestContext request, ContainerResponseContext response) {
+        String path = request.getUriInfo().getPath().replaceFirst("^/", "");
+        if (path.equals("internal/realtime/events") && response.getStatus() < 400) return;
         long started =
                 request.getProperty("started") instanceof Long value ? value : System.nanoTime();
-        String path = request.getUriInfo().getPath().replaceFirst("^/", "");
         LOG.info(
                 request.getMethod()
                         + " /api/"

@@ -4,6 +4,7 @@ import { createStudentsApi } from "../services/students.js";
 import { createStudentSearch } from "../services/studentSearch.js";
 import { watchStudentUpdates } from "../services/studentUpdates.js";
 import { useAuthStore } from "./auth.js";
+import { useRealtimeStore } from "./realtime.js";
 
 const cacheTtl = 30_000;
 const cacheSize = 20;
@@ -28,6 +29,7 @@ export function defaultQuery() {
 
 export const useStudentsStore = defineStore("students", () => {
     const api = createStudentsApi(useAuthStore().request);
+    const realtime = useRealtimeStore();
     const query = reactive(defaultQuery());
     const items = ref([]);
     const total = ref(0);
@@ -36,6 +38,7 @@ export const useStudentsStore = defineStore("students", () => {
     // Страницы списка по условиям запроса. Кеш входит в состояние Pinia, поэтому список,
     // загруженный при SSR, приходит в браузер вместе со страницей и заново не запрашивается.
     const cache = ref({});
+    let revision = 0;
     const search = createStudentSearch(cachedList, { ...query });
 
     watch(query, value => {
@@ -52,10 +55,13 @@ export const useStudentsStore = defineStore("students", () => {
     async function cachedList(value, signal) {
         const hit = cached(value);
         if (hit) return hit;
+        const startedAt = revision;
         const result = await api.listStudents(value, signal);
-        const keys = Object.keys(cache.value);
-        if (keys.length >= cacheSize) delete cache.value[keys[0]];
-        cache.value[JSON.stringify(value)] = { ...result, at: Date.now() };
+        if (startedAt === revision && !signal?.aborted) {
+            const keys = Object.keys(cache.value);
+            if (keys.length >= cacheSize) delete cache.value[keys[0]];
+            cache.value[JSON.stringify(value)] = { ...result, at: Date.now() };
+        }
         return result;
     }
 
@@ -80,6 +86,7 @@ export const useStudentsStore = defineStore("students", () => {
     function connect() {
         if (!cached(query)) loading.value = true;
         const subscription = search.results$.subscribe(state => {
+            if (JSON.stringify(state.query) !== JSON.stringify(query)) return;
             loading.value = state.loading;
             error.value = plain(state.error);
             if (state.items) {
@@ -89,17 +96,31 @@ export const useStudentsStore = defineStore("students", () => {
                 if (query.page > lastPage) query.page = lastPage;
             }
         });
-        const stopUpdates = watchStudentUpdates(reload, () => !loading.value && !error.value);
+        const stopUpdates = watchStudentUpdates(
+            reload,
+            () => !loading.value && !error.value,
+            () => realtime.status === "online"
+        );
         return () => {
             stopUpdates();
             subscription.unsubscribe();
         };
     }
 
+    function clearListCache() {
+        revision += 1;
+        cache.value = {};
+    }
+
     // Запись изменилась: сохранённые страницы списка и карточки больше не верны.
     function invalidate() {
-        cache.value = {};
+        clearListCache();
         expireCachedData("student:");
+    }
+
+    function refreshList() {
+        clearListCache();
+        search.reload();
     }
 
     // changed = true после изменения записи. Иначе это сверка с сервером, и заново
@@ -147,6 +168,7 @@ export const useStudentsStore = defineStore("students", () => {
         setFilters,
         reset,
         reload,
+        refreshList,
         getStudent: api.getStudent,
         saveStudent,
         deleteStudent

@@ -4,6 +4,7 @@ import jakarta.annotation.security.RolesAllowed;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.json.*;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.*;
 import ru.itmo.students.dto.*;
@@ -20,6 +21,9 @@ public class StudentResource {
 
     @Inject
     private InputValidator validator;
+
+    @Context
+    private HttpServletRequest request;
 
     @GET
     public Response list(@Context UriInfo uri) {
@@ -55,7 +59,7 @@ public class StudentResource {
     @RolesAllowed("ADMIN")
     @Consumes(MediaType.APPLICATION_JSON)
     public Response create(String body, @Context UriInfo uri) {
-        StudentDto student = service.create(validator.json(body));
+        StudentDto student = service.create(validator.json(body), actor());
         return Response.created(uri.getAbsolutePathBuilder().path(student.isu).build())
                 .entity(student)
                 .build();
@@ -66,7 +70,7 @@ public class StudentResource {
     @RolesAllowed("ADMIN")
     @Consumes(MediaType.APPLICATION_JSON)
     public StudentDto replace(@PathParam("isu") String isu, String body) {
-        return service.update(isu, validator.json(body), false);
+        return service.update(isu, validator.json(body), false, actor());
     }
 
     @PATCH
@@ -74,15 +78,19 @@ public class StudentResource {
     @RolesAllowed("ADMIN")
     @Consumes(MediaType.APPLICATION_JSON)
     public StudentDto patch(@PathParam("isu") String isu, String body) {
-        return service.update(isu, validator.json(body), true);
+        return service.update(isu, validator.json(body), true, actor());
     }
 
     @DELETE
     @Path("/{isu}")
     @RolesAllowed("ADMIN")
     public Response delete(@PathParam("isu") String isu) {
-        service.delete(isu);
+        service.delete(isu, actor());
         return Response.noContent().build();
+    }
+
+    private UserDto actor() {
+        return (UserDto) request.getAttribute("user");
     }
 
     private Response page(StudentQuery query) {

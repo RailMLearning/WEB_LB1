@@ -1,10 +1,10 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, ref } from "vue";
 import { useAuthStore } from "../../stores/auth.js";
 import { useStudentsStore } from "../../stores/students.js";
 import PageHeading from "../../components/PageHeading.vue";
 import StudentFilters from "../../components/StudentFilters.vue";
-import StudentTable from "../../components/StudentTable.vue";
+import AsyncStudentTable from "../../components/AsyncStudentTable.vue";
 import ConfirmDialog from "../../components/ConfirmDialog.vue";
 import AppNotice from "../../components/AppNotice.vue";
 import AppIcon from "../../components/AppIcon.vue";
@@ -21,14 +21,6 @@ const success = ref("");
 const pages = computed(() => Math.max(1, Math.ceil(store.total / store.query.size)));
 const first = computed(() => (store.total ? store.query.page * store.query.size + 1 : 0));
 const last = computed(() => Math.min((store.query.page + 1) * store.query.size, store.total));
-// При SSR список загружается на сервере и приходит в HTML. В браузере его ведёт поток
-// RxJS из хранилища: поиск, фильтры, сверка с сервером.
-if (import.meta.server) await store.load();
-let disconnect;
-onMounted(() => {
-    disconnect = store.connect();
-});
-onUnmounted(() => disconnect?.());
 const sortFields = [
     ["isu", "ИСУ"],
     ["fio", "ФИО"],
@@ -126,49 +118,18 @@ async function remove() {
                 </button>
             </div>
         </div>
-        <LoadingState
-            v-if="store.loading"
-            label="Загружаем студентов…"
-        />
-        <div
-            v-if="store.error"
-            class="panel-message"
-        >
-            <AppNotice kind="error">{{ store.error.message }}</AppNotice>
-            <button
-                class="button button-secondary"
-                @click="store.reload()"
-            >
-                Повторить запрос
-            </button>
-        </div>
-        <StudentTable
-            v-else-if="store.items.length"
-            :students="store.items"
-            :is-admin="auth.isAdmin"
-            :loading="store.loading"
-            @delete="
-                student => {
+        <Suspense>
+            <AsyncStudentTable
+                @delete="student => {
                     selected = student;
                     deleteError = '';
                     success = '';
-                }
-            "
-        />
-        <div
-            v-else-if="!store.loading"
-            class="empty-state"
-        >
-            <AppIcon name="users" />
-            <h2>Студенты не найдены</h2>
-            <p>Измените условия поиска или сбросьте фильтры.</p>
-            <button
-                class="button button-secondary"
-                @click="store.reset()"
-            >
-                Сбросить фильтры
-            </button>
-        </div>
+                }"
+            />
+            <template #fallback>
+                <LoadingState label="Загружаем студентов…" />
+            </template>
+        </Suspense>
         <footer class="pagination">
             <div class="page-size">
                 <label for="page-size">На странице</label>
@@ -177,14 +138,11 @@ async function remove() {
                     :value="store.query.size"
                     @change="store.setFilters({ size: Number($event.target.value) })"
                 >
-                    <option
-                        v-for="size in [10, 20, 50, 100]"
-                        :key="size"
-                        :value="size"
-                    >
+                    <option v-for="size in [10, 20, 50, 100]" :key="size" :value="size">
                         {{ size }}
-                    </option></select
-                ><span>{{ first }}–{{ last }} из {{ store.total }}</span>
+                    </option>
+                </select>
+                <span>{{ first }}–{{ last }} из {{ store.total }}</span>
             </div>
             <div class="page-buttons">
                 <button

@@ -37,3 +37,7 @@ export function expireCachedData(prefix) {
         if (key.startsWith(prefix)) fetchedAt.delete(key);
     }
 }
+
+export function expireCachedStudent(isu) {
+    fetchedAt.delete(`student:${isu}`);
+}

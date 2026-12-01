@@ -1,4 +1,24 @@
-# Лабораторная №5: Nuxt
+# Лабораторная №6 — Node.js и WebSocket
+
+Java API и PostgreSQL хранят студентов, проверяют JWT и роли. Отдельный сервис на чистом
+Node.js ведёт журнал действий, импортирует и экспортирует CSV и отправляет уведомления
+администраторам через WebSocket. Nginx направляет запросы в Nuxt, Java или Node.js.
+
+```bash
+npm run setup
+docker compose up --build -d
+```
+
+Откройте http://127.0.0.1:8080/ и войдите под администратором из локального `.env`. Пункт
+«Журнал действий» открывает аудит, а «Импорт и экспорт CSV» — обмен данными. Чтобы увидеть
+уведомление, откройте приложение в двух вкладках и измените студента в одной из них.
+Журнал остаётся доступен после `docker compose restart realtime`.
+
+Схема приложения, сценарии проверки, формат CSV и вопросы к защите описаны в
+[отчёте по лабораторной №6](LAB6_REPORT.md). Для подготовки к защите есть
+[подробный разбор кода и вопросов методички](LAB6_DEFENSE.md).
+
+## Лабораторная №5 — Nuxt
 
 Frontend системы учёта студентов общежития, перенесённый с Vue SPA на метафреймворк Nuxt 4. Вариант
 Vue, поэтому метафреймворк Nuxt. Приложение обращается к Java API третьей лабораторной: Jakarta EE /
@@ -13,7 +33,7 @@ Node.js 22.22+, 24.15+ или 26:
 
 ```bash
 npm run setup
-docker compose up --build
+docker compose -f compose.lab3.yaml up --build
 ```
 
 `npm run setup` создаёт локальный `.env` со случайными секретами и не перезаписывает существующий.
@@ -36,10 +56,10 @@ Windows также доступен `tools/setup-env.ps1`.
 `DB_PASSWORD` обязателен. Порты на компьютере задаются `API_PORT` и `FRONTEND_PORT`.
 
 ```bash
-docker compose up --build -d
-docker compose ps
-docker compose logs -f web frontend
-docker compose down
+docker compose -f compose.lab3.yaml up --build -d
+docker compose -f compose.lab3.yaml ps
+docker compose -f compose.lab3.yaml logs -f web frontend
+docker compose -f compose.lab3.yaml down
 ```
 
 `down` сохраняет PostgreSQL-том. Команда `down -v` удаляет данные. Flyway запускается после
@@ -122,7 +142,7 @@ frontend/
 ```bash
 npm ci
 npm run setup
-docker compose up --build -d db migrate web
+docker compose -f compose.lab3.yaml up --build -d db migrate web
 npm run dev
 ```
 

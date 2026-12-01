@@ -557,6 +557,48 @@ fieldset {
     min-height: 36px;
     padding: 8px 12px;
 }
+.realtime-status {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    margin-bottom: 12px;
+    color: var(--muted);
+    font-size: 13px;
+}
+.exchange-panels {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+    gap: 16px;
+    align-items: start;
+}
+.exchange-panels h2 {
+    margin: 0 0 10px;
+}
+.exchange-panels p {
+    margin: 0 0 16px;
+    color: var(--muted);
+}
+.exchange-form {
+    display: grid;
+    gap: 12px;
+    justify-items: start;
+}
+.exchange-form .field,
+.exchange-form input {
+    width: 100%;
+}
+.import-result {
+    margin-top: 16px;
+}
+.import-issues {
+    max-height: 18rem;
+    overflow: auto;
+    margin: 0;
+    padding-left: 20px;
+}
+.import-issues li + li {
+    margin-top: 6px;
+}
 .notice {
     background: #edf2ff;
     border-left: 3px solid #4469dc;
@@ -905,6 +947,8 @@ fieldset {
     }
     .navigation {
         display: flex;
+        flex-wrap: wrap;
+        max-width: 100%;
         margin: 0 0 0 auto;
         gap: 3px;
     }
@@ -1013,12 +1057,12 @@ fieldset {
     }
     .pagination {
         flex-direction: column;
+        align-items: stretch;
         padding: 14px;
         gap: 16px;
     }
     .page-size,
     .page-buttons {
-        width: 100%;
         justify-content: space-between;
     }
     .content-panel {

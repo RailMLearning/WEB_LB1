@@ -1,2 +1,4 @@
 include:
-    - compose.lab3.yaml
+  - path:
+      - compose.lab3.yaml
+      - compose.lab6.yaml

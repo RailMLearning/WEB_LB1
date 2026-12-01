@@ -7,9 +7,9 @@ export function notifyStudentUpdates() {
 }
 
 // reload(true) вызывается, когда запись изменили в соседнем окне; reload(false) при плановой сверке.
-export function watchStudentUpdates(reload, canReload) {
+export function watchStudentUpdates(reload, canReload, hasRealtime) {
     function refresh(changed) {
-        if (!document.hidden && canReload()) reload(changed === true);
+        if (!hasRealtime() && !document.hidden && canReload()) reload(changed === true);
     }
 
     function onStorage(event) {

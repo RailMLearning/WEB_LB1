@@ -1,0 +1,138 @@
+<script setup>
+import { onUnmounted, ref } from "vue";
+import { useRealtimeStore } from "../stores/realtime.js";
+import AppNotice from "../components/AppNotice.vue";
+import PageHeading from "../components/PageHeading.vue";
+
+definePageMeta({ requiresAuth: true, adminOnly: true, realtimeOnly: true, title: "Импорт и экспорт CSV" });
+
+const realtime = useRealtimeStore();
+const file = ref(null);
+const job = ref(null);
+const importing = ref(false);
+const exporting = ref(false);
+const importError = ref("");
+const exportError = ref("");
+const controller = new AbortController();
+let pollTimer;
+onUnmounted(() => {
+    controller.abort();
+    clearTimeout(pollTimer);
+});
+
+async function poll() {
+    if (realtime.status !== "online") {
+        pollTimer = setTimeout(poll, 750);
+        return;
+    }
+    try {
+        const data = await realtime.request("csv.status", { jobId: job.value.id }, { signal: controller.signal });
+        job.value = data;
+        if (data.status === "running") pollTimer = setTimeout(poll, 750);
+        else importing.value = false;
+    } catch (error) {
+        if (controller.signal.aborted) return;
+        if (realtime.status !== "online" || error.status === 401) {
+            pollTimer = setTimeout(poll, 750);
+            return;
+        }
+        importError.value = error.message;
+        importing.value = false;
+    }
+}
+
+function base64(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.addEventListener("load", () => resolve(reader.result.split(",", 2)[1]));
+        reader.addEventListener("error", () => reject(new Error("Не удалось прочитать файл.")));
+        reader.readAsDataURL(file);
+    });
+}
+
+async function upload() {
+    if (!file.value || importing.value) return;
+    importError.value = "";
+    job.value = null;
+    if (file.value.size > 1024 * 1024) {
+        importError.value = "Размер CSV превышает 1 МиБ.";
+        return;
+    }
+    importing.value = true;
+    try {
+        const csv = await base64(file.value);
+        const data = await realtime.request("csv.import", { csv }, { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        job.value = data;
+        if (data.status === "running") pollTimer = setTimeout(poll, 500);
+        else importing.value = false;
+    } catch (error) {
+        if (controller.signal.aborted) return;
+        importError.value = error.message;
+        importing.value = false;
+    }
+}
+
+async function download() {
+    if (exporting.value) return;
+    exporting.value = true;
+    exportError.value = "";
+    try {
+        const chunks = [];
+        const { filename } = await realtime.request("csv.export", {}, {
+            signal: controller.signal,
+            onChunk: chunk => chunks.push(chunk)
+        });
+        const url = URL.createObjectURL(new Blob(chunks, { type: "text/csv;charset=utf-8" }));
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = filename;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+        if (!controller.signal.aborted) exportError.value = error.message;
+    } finally {
+        exporting.value = false;
+    }
+}
+</script>
+
+<template>
+    <PageHeading title="Импорт и экспорт CSV" />
+    <div class="exchange-panels">
+        <section class="content-panel">
+            <h2>Импорт студентов</h2>
+            <p>Загрузите CSV в UTF-8 с заголовками столбцов, до 1 000 записей и 1 МиБ. Повторяющиеся ИСУ пропускаются.</p>
+            <form class="exchange-form" @submit.prevent="upload">
+                <label class="field">
+                    <span>Файл CSV</span>
+                    <input type="file" accept=".csv,text/csv" :disabled="importing" @change="file = $event.target.files[0]" />
+                </label>
+                <button type="submit" class="button button-primary" :disabled="!file || importing || realtime.status !== 'online'">
+                    {{ importing ? "Импортируем…" : "Импортировать" }}
+                </button>
+            </form>
+            <AppNotice v-if="importError || job?.message" kind="error">{{ importError || job.message }}</AppNotice>
+            <div v-if="job" class="import-result">
+                <p role="status">
+                    Обработано {{ job.processed }} из {{ job.total }}.
+                    Добавлено {{ job.created }}, конфликтов {{ job.conflicts }}, ошибок {{ job.rejected }}.
+                </p>
+                <progress v-if="importing && job.total" :value="job.processed" :max="job.total" aria-label="Прогресс импорта" />
+                <ul v-if="job.issues.length && !importing" class="import-issues">
+                    <li v-for="issue in job.issues" :key="issue.row">
+                        Строка {{ issue.row }}<template v-if="issue.isu">, ИСУ {{ issue.isu }}</template> · {{ issue.message }}
+                    </li>
+                </ul>
+            </div>
+        </section>
+        <section class="content-panel">
+            <h2>Экспорт студентов</h2>
+            <p>Выгрузите список целиком. Его заголовки подходят и для импорта.</p>
+            <button type="button" class="button button-secondary" :disabled="exporting || realtime.status !== 'online'" @click="download">
+                {{ exporting ? "Готовим файл…" : "Скачать CSV" }}
+            </button>
+            <AppNotice v-if="exportError" kind="error">{{ exportError }}</AppNotice>
+        </section>
+    </div>
+</template>

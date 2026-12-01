@@ -14,6 +14,7 @@ Presentation
 blobs
 dist
 test-results
+realtime-data
 playwright-report
 frontend/.nuxt
 frontend/.output

@@ -91,7 +91,7 @@ public class ValidationTest {
                 new String[] {
                     "{\"page\":-1}",
                     "{\"size\":0}",
-                    "{\"size\":101}",
+                    "{\"size\":100001}",
                     "{\"sort\":\"passwordHash\"}",
                     "{\"group\":\"M3301\",\"grid\":\"M3301\"}"
                 }) assertThrows(ApiException.class, () -> validator.query(validator.json(body)));

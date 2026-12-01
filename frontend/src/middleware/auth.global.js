@@ -11,5 +11,7 @@ export default defineNuxtRouteMiddleware(async to => {
         return navigateTo({ path: "/login", query });
     }
     if (to.meta.adminOnly && !auth.isAdmin) return navigateTo("/forbidden");
+    if (to.meta.realtimeOnly && !useRuntimeConfig().public.realtimeEnabled)
+        throw createError({ statusCode: 404, fatal: true });
     if (to.meta.guestOnly && auth.isAuthenticated) return navigateTo(safeRedirect(to.query.redirect));
 });
