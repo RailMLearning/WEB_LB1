@@ -5,7 +5,7 @@ services:
     environment:
       FLYWAY_URL: jdbc:postgresql://db:5432/${DB_NAME:-students}
       FLYWAY_USER: ${DB_USER:-students}
-      FLYWAY_PASSWORD: ${DB_PASSWORD:?Run tools/setup-env.ps1}
+      FLYWAY_PASSWORD: ${DB_PASSWORD:?Run npm run setup}
       FLYWAY_LOCATIONS: filesystem:/flyway/sql
       FLYWAY_BASELINE_ON_MIGRATE: "true"
       FLYWAY_BASELINE_VERSION: "1"
@@ -19,7 +19,7 @@ services:
     environment:
       POSTGRES_DB: ${DB_NAME:-students}
       POSTGRES_USER: ${DB_USER:-students}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?Run tools/setup-env.ps1}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Run npm run setup}
     volumes:
       - lab3-postgres:/var/lib/postgresql/data
     healthcheck:
@@ -34,14 +34,14 @@ services:
     environment:
       DB_URL: jdbc:postgresql://db:5432/${DB_NAME:-students}
       DB_USER: ${DB_USER:-students}
-      DB_PASSWORD: ${DB_PASSWORD:?Run tools/setup-env.ps1}
-      JWT_SECRET: ${JWT_SECRET:?Run tools/setup-env.ps1}
+      DB_PASSWORD: ${DB_PASSWORD:?Run npm run setup}
+      JWT_SECRET: ${JWT_SECRET:?Run npm run setup}
       JWT_ISSUER: ${JWT_ISSUER:-students-lab}
       ACCESS_TOKEN_SECONDS: ${ACCESS_TOKEN_SECONDS:-900}
       REFRESH_TOKEN_SECONDS: ${REFRESH_TOKEN_SECONDS:-604800}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@students.local}
-      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Run tools/setup-env.ps1}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Run npm run setup}
     ports:
       - "${API_PORT:-8000}:8080"
     depends_on:

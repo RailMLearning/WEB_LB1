@@ -16,7 +16,12 @@ import ru.itmo.students.dto.UserDto;
 @ApplicationScoped
 @Transactional
 public class StudentEvents {
-    private final boolean enabled = System.getenv("REALTIME_SERVICE_SECRET") != null;
+    private final boolean enabled;
+
+    public StudentEvents() {
+        String secret = System.getenv("REALTIME_SERVICE_SECRET");
+        this.enabled = secret != null && secret.length() >= 32;
+    }
 
     @PersistenceContext(unitName = "students")
     private EntityManager em;
@@ -54,10 +59,9 @@ public class StudentEvents {
     }
 
     public void acknowledge(List<String> ids) {
-        for (String id : ids) {
-            em.createNativeQuery("DELETE FROM student_event_outbox WHERE event_id = :id")
-                    .setParameter("id", id)
-                    .executeUpdate();
-        }
+        if (ids == null || ids.isEmpty()) return;
+        em.createNativeQuery("DELETE FROM student_event_outbox WHERE event_id IN (:ids)")
+                .setParameter("ids", ids)
+                .executeUpdate();
     }
 }

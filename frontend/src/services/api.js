@@ -9,12 +9,12 @@ export class ApiError extends Error {
 
 // baseUrl пуст в браузере (запрос идёт через тот же origin) и задан на сервере Nuxt при SSR.
 async function fetchJson(baseUrl, path, options = {}) {
-    const { json, signal, ...init } = options;
+    const { json, signal, timeoutMs = 20000, ...init } = options;
     const controller = new AbortController();
     const abort = () => controller.abort();
     if (signal?.aborted) abort();
     signal?.addEventListener("abort", abort, { once: true });
-    const timer = setTimeout(abort, 20000);
+    const timer = setTimeout(abort, timeoutMs);
     try {
         const headers = new Headers(init.headers);
         if (json !== undefined) headers.set("Content-Type", "application/json");

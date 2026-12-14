@@ -9,6 +9,7 @@ export default defineNuxtConfig({
     // Адрес Java API для сервера Nuxt. В контейнере задаётся переменной NUXT_API_BASE.
     runtimeConfig: {
         apiBase: process.env.DEV_API_TARGET || "http://127.0.0.1:8000",
+        realtimeBase: process.env.NUXT_REALTIME_BASE || "http://127.0.0.1:8090",
         public: { realtimeEnabled: false }
     },
     app: {

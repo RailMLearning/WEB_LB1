@@ -6,7 +6,7 @@ export const studentActions = {
     "student.deleted": "Удаление"
 };
 
-export function connectStudentEvents(requestTicket, { status, change, ready }) {
+export function connectStudentEvents(requestTicket, { status, change, ready, ragProgress, csvProgress }) {
     let active = true;
     let socket;
     let retry;
@@ -23,7 +23,8 @@ export function connectStudentEvents(requestTicket, { status, change, ready }) {
     function reconnect() {
         if (!active) return;
         status("offline");
-        const delay = Math.min(15_000, 500 * 2 ** attempts);
+        const baseDelay = Math.min(15_000, 500 * 2 ** attempts);
+        const delay = Math.round(baseDelay * (0.75 + Math.random() * 0.5));
         attempts += 1;
         retry = setTimeout(connect, delay);
     }
@@ -46,6 +47,14 @@ export function connectStudentEvents(requestTicket, { status, change, ready }) {
                 if (!active) return;
                 try {
                     const message = JSON.parse(data);
+                    if (message.type === "rag.index.progress") {
+                        ragProgress?.(message);
+                        return;
+                    }
+                    if (message.type === "csv.import.progress") {
+                        csvProgress?.(message);
+                        return;
+                    }
                     if (Object.hasOwn(studentActions, message.type) && message.student?.isu) {
                         change(message);
                         return;
@@ -55,7 +64,7 @@ export function connectStudentEvents(requestTicket, { status, change, ready }) {
                     if (typeof message.chunk === "string") command.chunk(message.chunk);
                     else if (message.error) {
                         command.reject(new ApiError(message.error.status, message.error.message));
-                        if (message.error.status === 401) socket.close(4401);
+                        if (message.error.status === 401 || message.error.status === 403) socket.close(4401);
                     } else command.resolve(message.data);
                 } catch {
                     socket.close();
@@ -65,7 +74,11 @@ export function connectStudentEvents(requestTicket, { status, change, ready }) {
                 reconnect();
                 rejectPending();
             });
-        } catch {
+        } catch (error) {
+            if (error?.status === 403) {
+                status("forbidden");
+                return;
+            }
             reconnect();
         }
     }

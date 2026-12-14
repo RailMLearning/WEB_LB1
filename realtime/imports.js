@@ -1,11 +1,15 @@
 import { randomUUID } from "node:crypto";
 
-export function createImports(java) {
+export function createImports(java, { onProgress } = {}) {
     const jobs = new Map();
-    let active = false;
+    let activeJobId = null;
+
+    function emit(result) {
+        onProgress?.({ type: "csv.import.progress", ...result });
+    }
 
     function start(rows, user, authorization) {
-        if (active) return null;
+        if (activeJobId) return null;
         const id = randomUUID();
         const job = {
             owner: user.id,
@@ -22,37 +26,41 @@ export function createImports(java) {
         };
         if (jobs.size >= 20) jobs.delete(jobs.keys().next().value);
         jobs.set(id, job);
-        active = true;
+        activeJobId = id;
+        emit(job.result);
         void run(job.result, rows, authorization).finally(() => {
-            active = false;
+            if (activeJobId === id) activeJobId = null;
         });
         return job.result;
     }
 
     async function run(result, rows, authorization) {
         const seen = new Set();
-        for (const { row, student } of rows) {
-            const isu = student.isu.trim();
+        for (let idx = 0; idx < rows.length; idx += 1) {
+            const { row, student } = rows[idx];
+            const isu = String(student.isu ?? "").trim();
             let issue;
             try {
-                if (seen.has(isu)) {
+                if (isu && seen.has(isu)) {
                     issue = { kind: "conflict", message: "Этот ИСУ уже указан в файле." };
                 } else {
-                    seen.add(isu);
                     await java("/requests", { authorization, method: "POST", json: student });
+                    if (isu) seen.add(isu);
                     result.created += 1;
                 }
             } catch (error) {
-                if (error.status === 409)
+                if (error.status === 409) {
+                    if (isu) seen.add(isu);
                     issue = { kind: "conflict", message: error.message };
-                else if (error.status === 422 || error.status === 400)
+                } else if (error.status === 422 || error.status === 400) {
                     issue = { kind: "validation", message: error.message };
-                else {
+                } else {
                     result.status = "failed";
                     result.message = error.status === 401 || error.status === 403
                         ? "Доступ к импорту истёк. Войдите снова и загрузите файл повторно."
                         : "Связь с Java API прервалась. Эту строку можно проверить в списке студентов и повторить импорт.";
                     result.issues.push({ row, isu, kind: "interrupted", message: result.message });
+                    emit(result);
                     return;
                 }
             }
@@ -62,8 +70,12 @@ export function createImports(java) {
                 result.issues.push({ row, isu, ...issue });
             }
             result.processed += 1;
+            if ((idx + 1) % 5 === 0 || idx + 1 === rows.length) {
+                emit(result);
+            }
         }
         result.status = "done";
+        emit(result);
     }
 
     function get(id, user) {
@@ -71,5 +83,10 @@ export function createImports(java) {
         return job?.owner === user.id ? job.result : null;
     }
 
-    return { start, get };
+    function activeFor(user) {
+        if (!activeJobId) return null;
+        return get(activeJobId, user);
+    }
+
+    return { start, get, activeFor };
 }

@@ -25,10 +25,10 @@ let timer;
 let stopWatching;
 onMounted(() => {
     stopWatching = watch([() => realtime.event, () => realtime.generation], () => {
-        if (realtime.status !== "online" || (before.value !== null && page.value) || timer) return;
+        if (realtime.status !== "online" || (before.value !== null && page.value && !error.value) || timer) return;
         timer = setTimeout(() => {
             timer = undefined;
-            if (realtime.status === "online" && (before.value === null || !page.value)) void refresh();
+            if (realtime.status === "online" && (before.value === null || !page.value || error.value)) void refresh();
         }, 300);
     }, { immediate: true });
 });

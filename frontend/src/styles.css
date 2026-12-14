@@ -560,10 +560,232 @@ fieldset {
 .realtime-status {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 6px 16px;
     margin-bottom: 12px;
     color: var(--muted);
     font-size: 13px;
+}
+.realtime-feed summary {
+    cursor: pointer;
+    color: var(--blue);
+}
+.realtime-feed ul {
+    margin: 6px 0;
+    padding-left: 18px;
+}
+.link-button {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: var(--blue);
+    cursor: pointer;
+    font: inherit;
+    text-decoration: underline;
+}
+.rag-summary {
+    margin-bottom: 16px;
+}
+.rag-summary-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+.rag-summary-head h2 {
+    margin: 0 0 4px;
+}
+.rag-summary-head p {
+    margin: 0;
+}
+.rag-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+    gap: 12px 20px;
+    margin: 0;
+    padding-top: 14px;
+    border-top: 1px solid var(--line);
+}
+.rag-stats-grid dt {
+    color: var(--muted);
+    font-size: 12px;
+    margin-bottom: 4px;
+}
+.rag-stats-grid dd {
+    margin: 0;
+    font-weight: 600;
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+.rag-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+}
+.rag-layout h2 {
+    margin: 0 0 12px;
+}
+.rag-ask-form {
+    display: grid;
+    gap: 12px;
+}
+.rag-ask-form textarea {
+    width: 100%;
+    resize: vertical;
+}
+.rag-examples {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.rag-example-button {
+    font-size: 12px;
+    padding: 6px 10px;
+    min-height: 32px;
+    text-align: left;
+    white-space: normal;
+}
+.rag-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+.rag-answer {
+    margin-top: 20px;
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+}
+.rag-answer-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+.rag-answer-head h3 {
+    margin: 0;
+}
+.rag-answer-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    line-height: 1.6;
+    margin: 0 0 14px;
+}
+.rag-badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 5px;
+    font-size: 12px;
+    font-weight: 600;
+}
+.rag-badge-answered {
+    background: #edf8f3;
+    color: #266b53;
+}
+.rag-badge-partial {
+    background: #fff6e6;
+    color: #8b5b00;
+}
+.rag-badge-not_found {
+    background: #f2f4f8;
+    color: #5c687c;
+}
+.rag-meta {
+    font-size: 12px;
+    margin-bottom: 16px;
+}
+.rag-sources {
+    display: grid;
+    gap: 12px;
+}
+.rag-sources h4 {
+    margin: 0;
+}
+.rag-source-card {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 14px;
+    background: #fafbff;
+}
+.rag-source-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    align-items: baseline;
+    font-size: 12px;
+    margin-bottom: 8px;
+}
+.rag-source-id {
+    color: var(--blue);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+.rag-source-quote {
+    margin: 0;
+    padding-left: 12px;
+    border-left: 3px solid #c9d6f2;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 13px;
+    line-height: 1.5;
+}
+.rag-index-controls {
+    display: grid;
+    gap: 16px;
+    margin-bottom: 16px;
+}
+.rag-job-box {
+    display: grid;
+    gap: 8px;
+    margin-top: 14px;
+    padding: 14px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: #f8f9fc;
+    font-size: 13px;
+}
+.rag-job-box progress {
+    width: 100%;
+}
+.rag-job-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+}
+.rag-job-id {
+    overflow-wrap: anywhere;
+    font-size: 12px;
+}
+.rag-cleanup-details,
+.rag-diagnostics,
+.rag-history {
+    margin-top: 14px;
+    font-size: 13px;
+    color: var(--muted);
+}
+.rag-cleanup-details summary,
+.rag-diagnostics summary,
+.rag-history summary {
+    cursor: pointer;
+    color: var(--blue);
+}
+.rag-cleanup-details ul,
+.rag-candidates-list,
+.rag-history ul {
+    margin: 8px 0 0;
+    padding-left: 18px;
+}
+.rag-candidates-list li + li,
+.rag-history li + li {
+    margin-top: 5px;
+}
+.rag-expand-button {
+    margin-top: 8px;
+    font-size: 12px;
 }
 .exchange-panels {
     display: grid;
@@ -978,6 +1200,9 @@ fieldset {
     }
     .student-table {
         min-width: 730px;
+    }
+    .rag-layout {
+        grid-template-columns: minmax(0, 1fr);
     }
 }
 @media (max-width: 600px) {

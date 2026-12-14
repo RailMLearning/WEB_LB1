@@ -21,6 +21,8 @@
         "test:api": "python tools/check-lab3.py",
         "test:ui": "node tools/check-lab5-ui.cjs",
         "test:ui:lab6": "node --env-file-if-exists=.env tools/check-lab6-ui.mjs",
+        "test:ui:lab7": "node --env-file-if-exists=.env tools/check-lab7-ui.mjs",
+        "eval:rag": "node --env-file-if-exists=.env tools/eval-lab7-rag.mjs",
         "test:ui:lab3": "node tools/check-lab3-ui.cjs"
     },
     "devDependencies": {

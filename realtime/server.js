@@ -4,7 +4,11 @@ import { join } from "node:path";
 import { CsvError, maxCsvBytes, parseCsv, writeCsv } from "./csv.js";
 import { createImports } from "./imports.js";
 import { openJournal } from "./journal.js";
+import { createRagService } from "./rag/service.js";
 import { attachWebSocket } from "./websocket.js";
+
+const maxRagUploadBytes = 50 * 1024 * 1024;
+const maxAskBytes = 64 * 1024;
 
 class HttpError extends Error {
     constructor(status, message) {
@@ -16,6 +20,29 @@ class HttpError extends Error {
 function json(response, status, data) {
     response.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
     response.end(JSON.stringify(data));
+}
+
+async function readJsonBody(request, maxBytes) {
+    const chunks = [];
+    let total = 0;
+    for await (const chunk of request) {
+        total += chunk.length;
+        if (total > maxBytes) {
+            throw new HttpError(413, `Размер запроса превышает допустимый предел (${Math.round(maxBytes / (1024 * 1024)) || 1} МиБ).`);
+        }
+        chunks.push(chunk);
+    }
+    if (!total) return {};
+    try {
+        const parsed = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+            throw new HttpError(400, "Ожидается JSON-объект.");
+        }
+        return parsed;
+    } catch (error) {
+        if (error instanceof HttpError) throw error;
+        throw new HttpError(400, "Некорректный JSON в теле запроса.");
+    }
 }
 
 function readCsv(encoded) {
@@ -32,13 +59,22 @@ export async function createRealtimeServer({
     apiBase,
     secret,
     dataDir,
-    pollMs = 750
+    pollMs = 750,
+    rag
 }) {
     if (!secret || secret.length < 32)
         throw new Error("REALTIME_SERVICE_SECRET должен содержать минимум 32 символа.");
     await mkdir(dataDir, { recursive: true, mode: 0o700 });
     const journal = await openJournal(join(dataDir, "student-audit.ndjson"));
-    const imports = createImports(java);
+    let socket;
+    const imports = createImports(java, { onProgress: event => socket?.publish(event) });
+    const ragService = rag && typeof rag.ask === "function"
+        ? rag
+        : await createRagService({
+            dataDir,
+            publish: event => socket?.publish(event),
+            ...(rag || {})
+        });
 
     async function java(path, { authorization, method = "GET", json: body } = {}) {
         const headers = { Accept: "application/json" };
@@ -67,16 +103,26 @@ export async function createRealtimeServer({
         }
     }
 
-    async function administrator(authorization) {
+    async function authenticated(authorization) {
         if (!authorization?.startsWith("Bearer "))
             throw new HttpError(401, "Требуется авторизация.");
         const { data: user } = await java("/auth/me", { authorization });
+        if (!user?.id) throw new HttpError(401, "Требуется авторизация.");
+        return user;
+    }
+
+    async function administrator(authorization) {
+        const user = await authenticated(authorization);
         if (user?.role !== "ADMIN") throw new HttpError(403, "Недостаточно прав.");
         return user;
     }
 
     function failure(error) {
-        const status = error instanceof CsvError ? 422 : error instanceof HttpError ? error.status : 500;
+        const status = error instanceof CsvError
+            ? 422
+            : Number.isInteger(error?.status) && error.status >= 400 && error.status < 600
+                ? error.status
+                : 500;
         if (status === 500) console.error(error);
         const message = status === 500 ? "Ошибка сервиса реального времени." : error.message;
         return { status, message };
@@ -84,7 +130,8 @@ export async function createRealtimeServer({
 
     async function exportCsv(id, authorization, send) {
         const { data, headers } = await java("/requests?sort=isu&order=asc&page=0&size=100000", { authorization });
-        if (!Array.isArray(data) || Number(headers.get("x-total-count")) > data.length)
+        const totalHeader = headers.get("x-total-count");
+        if (!Array.isArray(data) || (totalHeader !== null && Number(totalHeader) !== data.length))
             throw new HttpError(409, "Список изменился или превышает предел выгрузки. Повторите запрос.");
         let chunk = "";
         for (const row of writeCsv(data)) {
@@ -123,8 +170,26 @@ export async function createRealtimeServer({
                     data = imports.get(params?.jobId, user);
                     if (!data) throw new HttpError(404, "Задача импорта не найдена.");
                     break;
+                case "csv.active":
+                    data = imports.activeFor(user);
+                    break;
                 case "csv.export":
                     data = await exportCsv(id, authorization, send);
+                    break;
+                case "rag.index.start":
+                    data = ragService.startIndex({
+                        actor: user.username,
+                        exportData: params?.exportData ?? null,
+                        sourceLabel: params?.sourceLabel
+                    });
+                    break;
+                case "rag.index.status":
+                    if (params?.jobId) {
+                        data = ragService.getJob(params.jobId);
+                        if (!data) throw new HttpError(404, "Задача индексации не найдена.");
+                    } else {
+                        data = await ragService.status();
+                    }
                     break;
                 default:
                     throw new HttpError(400, "Команда не поддерживается.");
@@ -138,15 +203,66 @@ export async function createRealtimeServer({
 
     async function handle(request, response) {
         response.setHeader("Cache-Control", "no-store");
-        if (request.url === "/health" && request.method === "GET")
+        const pathname = new URL(request.url || "/", "http://localhost").pathname;
+        if (pathname === "/health" && request.method === "GET")
             return json(response, 200, { status: "ok" });
-        if (request.url !== "/api/realtime/ticket" || request.method !== "POST")
-            throw new HttpError(404, "Ресурс не найден.");
 
         const authorization = request.headers.authorization;
+        if (pathname === "/api/realtime/rag/status" && request.method === "GET") {
+            await authenticated(authorization);
+            return json(response, 200, await ragService.status());
+        }
+        if (pathname.startsWith("/api/realtime/rag/jobs/") && request.method === "GET") {
+            await authenticated(authorization);
+            let jobId;
+            try {
+                jobId = decodeURIComponent(pathname.slice("/api/realtime/rag/jobs/".length));
+            } catch {
+                throw new HttpError(400, "Некорректный идентификатор задачи.");
+            }
+            const job = ragService.getJob(jobId);
+            if (!job) throw new HttpError(404, "Задача индексации не найдена.");
+            return json(response, 200, job);
+        }
+        if (pathname === "/api/realtime/rag/index" && request.method === "POST") {
+            const user = await administrator(authorization);
+            const body = await readJsonBody(request, maxRagUploadBytes);
+            const job = ragService.startIndex({
+                actor: user.username,
+                exportData: body?.exportData ?? null,
+                sourceLabel: typeof body?.filename === "string" ? body.filename : undefined
+            });
+            return json(response, 202, job);
+        }
+        if (pathname === "/api/realtime/rag/ask" && request.method === "POST") {
+            await authenticated(authorization);
+            const body = await readJsonBody(request, maxAskBytes);
+            const abortController = new AbortController();
+            const onAbort = () => abortController.abort(new Error("Клиент закрыл соединение."));
+            request.once("aborted", onAbort);
+            response.once("close", () => {
+                if (!response.writableFinished) onAbort();
+            });
+            const result = await ragService.ask(body?.question, {
+                topK: body?.topK,
+                signal: abortController.signal
+            });
+            return json(response, 200, result);
+        }
+
+        if (pathname !== "/api/realtime/ticket" || request.method !== "POST")
+            throw new HttpError(404, "Ресурс не найден.");
+
         await administrator(authorization);
         // Java уже проверила подпись и срок. Node читает exp для таймера закрытия сокета.
-        const payload = JSON.parse(Buffer.from(authorization.split(".")[1], "base64url").toString("utf8"));
+        const tokenParts = authorization.slice(7).split(".");
+        if (tokenParts.length !== 3) throw new HttpError(401, "Некорректный токен.");
+        let payload;
+        try {
+            payload = JSON.parse(Buffer.from(tokenParts[1], "base64url").toString("utf8"));
+        } catch {
+            throw new HttpError(401, "Некорректный токен.");
+        }
         const expiresAt = Math.min(payload.exp * 1000, Date.now() + 5 * 60_000);
         if (!Number.isFinite(expiresAt) || expiresAt <= Date.now())
             throw new HttpError(401, "Сеанс истёк.");
@@ -155,14 +271,14 @@ export async function createRealtimeServer({
         return json(response, 200, { ticket });
     }
 
-    const server = createServer({ headersTimeout: 10_000, requestTimeout: 30_000 }, (request, response) => {
+    const server = createServer({ headersTimeout: 10_000, requestTimeout: 180_000 }, (request, response) => {
         handle(request, response).catch(error => {
             if (response.headersSent || response.destroyed) return response.destroy();
             const { status, message } = failure(error);
             json(response, status, { detail: [{ field: null, message }] });
         });
     });
-    const socket = attachWebSocket(server, command);
+    socket = attachWebSocket(server, command);
     const eventsPath = "/internal/realtime/events";
     let timer;
     let draining;

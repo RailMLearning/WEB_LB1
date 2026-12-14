@@ -229,3 +229,8 @@ playwright-report/
 .output/
 
 /realtime-data/
+
+/.local-rag/
+/rag-data/
+.qdrant-initialized
+/snapshots/

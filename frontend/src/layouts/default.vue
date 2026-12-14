@@ -29,17 +29,23 @@ onMounted(() => {
                 ready: () => {
                     realtime.generation += 1;
                     if (connected) students.reload(true);
-                    else students.refreshList();
                     connected = true;
                 },
                 change: event => {
                     realtime.event = event;
+                    realtime.pushEvent(event);
                     if (event.type !== "student.created") expireCachedStudent(event.student.isu);
                     if (event.previousIsu) expireCachedStudent(event.previousIsu);
                     timer ??= setTimeout(() => {
                         timer = undefined;
                         students.refreshList();
                     }, 200);
+                },
+                ragProgress: job => {
+                    realtime.ragJob = job;
+                },
+                csvProgress: job => {
+                    realtime.csvJob = job;
                 }
             });
             realtime.setConnection(connection);
@@ -48,7 +54,9 @@ onMounted(() => {
                 realtime.setConnection(null);
                 clearTimeout(timer);
                 realtime.status = "idle";
-                realtime.event = null;
+                realtime.clearEvents();
+                realtime.ragJob = null;
+                realtime.csvJob = null;
             });
         },
         { immediate: true }
@@ -88,6 +96,9 @@ async function signOut() {
                 >
                     <AppIcon name="user" /> Мой профиль
                 </NuxtLink>
+                <template v-if="auth.isAuthenticated && realtimeEnabled">
+                    <NuxtLink to="/rag"><AppIcon name="search" /> Поиск по барахолке</NuxtLink>
+                </template>
                 <template v-if="auth.isAdmin && realtimeEnabled">
                     <NuxtLink to="/audit"><AppIcon name="book" /> Журнал действий</NuxtLink>
                     <NuxtLink to="/exchange"><AppIcon name="file" /> Импорт и экспорт CSV</NuxtLink>
@@ -138,11 +149,21 @@ async function signOut() {
                 >
                     <span v-if="realtime.status === 'online'">WebSocket подключён</span>
                     <span v-else-if="realtime.status === 'connecting'">Подключаем уведомления…</span>
+                    <span v-else-if="realtime.status === 'forbidden'">Доступ к WebSocket запрещён</span>
                     <span v-else-if="realtime.status === 'offline'">Связь с уведомлениями прервана</span>
                     <span v-if="realtime.event">
                         {{ studentActions[realtime.event.type] }} · {{ realtime.event.student.fio }}
                         (ИСУ {{ realtime.event.student.isu }})
                     </span>
+                    <details v-if="realtime.events.length > 1" class="realtime-feed">
+                        <summary>Лента ({{ realtime.events.length }})</summary>
+                        <ul>
+                            <li v-for="item in realtime.events" :key="item.id">
+                                {{ studentActions[item.type] }} · {{ item.student.fio }} (ИСУ {{ item.student.isu }})
+                            </li>
+                        </ul>
+                        <button type="button" class="link-button" @click="realtime.clearEvents()">Очистить</button>
+                    </details>
                 </div>
                 <AppNotice
                     v-if="auth.initializationError"

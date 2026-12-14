@@ -1,4 +1,21 @@
-# Лабораторная №6 — Node.js и WebSocket
+# Лабораторная №7 — RAG по Telegram-чату «ВЯЗЬМА БАРАХОЛКА»
+
+Модуль в `realtime/rag/` индексирует JSON-экспорт Telegram-чата в векторное хранилище **Qdrant** с локальными моделями **Ollama** (`bge-m3` для эмбеддингов и `qwen2.5:7b` для генерации ответов) и публикует прогресс фоновой очереди по WebSocket из ЛР №6. Страница `/rag` встроена во фронтенд Nuxt 4 из ЛР №5 и подтверждает каждый ответ цитатой, автором, датой, `ID`, кнопкой полного текста и диагностикой поиска.
+
+- [Отчёт по лабораторной №7](LAB7_REPORT.md) — эволюция ЛР №1–6, схема RAG, статистика выгрузки, реальные запросы и разбор кейса.
+- [Подготовка к защите ЛР №7](LAB7_DEFENSE.md) — сценарий демонстрации, ответы на 20 вопросов, топ-8 каверзных вопросов и шпаргалка.
+- [Аудит и проверка ЛР №6](LAB6_REVIEW.md) — проверка требований ЛР №6 и внесённые исправления.
+
+```bash
+npm run setup
+docker compose up --build -d
+docker compose exec ollama ollama pull bge-m3
+docker compose exec ollama ollama pull qwen2.5:7b
+```
+
+---
+
+## Лабораторная №6 — Node.js и WebSocket
 
 Java API и PostgreSQL хранят студентов, проверяют JWT и роли. Отдельный сервис на чистом
 Node.js ведёт журнал действий, импортирует и экспортирует CSV и отправляет уведомления
@@ -91,13 +108,7 @@ docker compose -f compose.lab3.yaml down
 | Гибридный рендер            | `/docs` рендерится только в браузере, остальные страницы на сервере             | `frontend/nuxt.config.ts`                              |
 | Доступ к Java API           | Сервер Nuxt ходит в Java напрямую, браузер через прокси на том же origin        | `frontend/server/routes/api/[...path].js`              |
 
-Поиск срабатывает через 300 мс после ввода. RxJS отменяет предыдущий запрос через AbortController и
-не показывает устаревший результат. При более чем трёх непустых фильтрах используется QUERY с
-JSON-телом, иначе GET с query-параметрами.
-
-Открытые таблицы синхронизируются между окнами: после успешного создания, изменения или удаления
-соседние окна получают событие `storage`, сбрасывают кеш и заново запрашивают свой список. Видимая
-таблица дополнительно сверяется с сервером раз в 5 секунд и при возвращении в окно.
+Поисковая строка работает через RxJS с задержкой `300 мс` и отменой предыдущего запроса через `AbortController`. Таблица синхронизируется между вкладками через `storage` и фоновый опрос раз в 5 секунд, который отключается для `ADMIN`, когда подключён WebSocket (`studentUpdates.js`).
 
 ## Сеанс
 
@@ -116,26 +127,26 @@ expiration. Для публикации за пределами локально
 
 ```text
 frontend/
-  nuxt.config.ts        настройки Nuxt: модули, правила маршрутов, адрес API
-  server/routes/        сервер Nuxt: прокси /api, кеш OpenAPI, /health
+  nuxt.config.ts        настройки Nuxt: модули, правила маршрутов, адреса API и realtime
+  server/routes/        сервер Nuxt: прокси /api, /api/realtime, кеш OpenAPI, /health
   public/               статические ресурсы
   src/
     app.vue             корень приложения: макет, страница, индикатор загрузки
     error.vue           страница ошибок 404, 403 и остальных
-    pages/              страницы, по которым строятся маршруты
-    layouts/            основной и гостевой макеты
-    middleware/         проверка доступа перед каждым маршрутом
+    pages/              страницы: students, profile, audit, exchange, rag, login, register, docs
+    layouts/            основной (с WebSocket-подключением) и гостевой макеты
+    middleware/         проверка доступа, ролей и realtimeOnly перед маршрутом
     components/         формы, таблица, фильтры, диалог
     composables/        кеш ответов поверх useAsyncData
-    stores/             Pinia: сеанс и список студентов
-    services/           API-клиент, поток RxJS, запросы и валидация
+    stores/             Pinia: сеанс, список студентов, WebSocket/прогресс
+    services/           API-клиент, поток RxJS, WebSocket-клиент, валидация
     utils/              проверка адреса возврата после входа
     styles.css          общие стили и мобильный интерфейс
 ```
 
 Старые `static`, `templates`, `server.cjs` сохранены как реализация первых лабораторных и не входят
 в сборку. Vue SPA четвёртой лабораторной на Vite и Nginx остался в истории git (коммит `88eb953`).
-Сведения о Java API находятся в `README_LAB3.md`, `LAB3_REPORT.md` и OpenAPI.
+Сведения о Java API находятся в [README_LAB3.md](docs/archive/README_LAB3.md), [LAB3_REPORT.md](docs/archive/LAB3_REPORT.md) и OpenAPI.
 
 ## Разработка без сборки frontend-контейнера
 
@@ -165,10 +176,14 @@ NUXT_API_BASE=http://127.0.0.1:8000 PORT=8080 npm start
 npm test
 npm run build
 npm run test:ui
+npm run test:ui:lab6
+npm run eval:rag
+npm run test:ui:lab7
 node tools/check-student-sync.cjs
 ```
 
-`npm test`: тесты API-клиента, конкурентного refresh, RxJS, отмены запросов и валидации.
+`npm test`: модульные и интеграционные тесты API-клиента, RxJS, валидации, `realtime/` (CSV, NDJSON-журнал, outbox) и `realtime/rag/` (очистка, чанкинг, очередь, RAG API).
+`npm run test:ui:lab6` и `npm run test:ui:lab7`: браузерные сценарии для ЛР №6 (WS-аудит, CSV, роли) и ЛР №7 (WS-индексация, источники, диагностика поиска, роли, мобильный экран).
 `npm run test:ui`: браузерный сценарий с настоящим API. Он проверяет серверный HTML, HTTP-статусы
 302, 403 и 404, попадание в кеш, обновление токена на сервере и в браузере, CRUD, роли и мобильный
 экран. В Windows используется установленный Edge, если не задан `BROWSER_PATH`. Для другого
@@ -188,9 +203,8 @@ npx playwright install chromium
 
 ## Материалы для защиты
 
-- `LAB5_START_HERE.md`: краткая сводка, что сделано, как запустить и что проверить.
-- `LAB5_REPORT.md`: реализация требований пятой лабораторной.
-- `LAB5_DEFENSE.md`: подробные ответы на 15 вопросов с указанием файлов проекта.
-- `LAB5_REVIEW.md`: проверенные сценарии и ограничения.
-- `CHANGELOG.md`: изменения относительно четвёртой лабораторной.
-- `LAB4_REPORT.md`, `LAB4_DEFENSE.md`, `LAB4_REVIEW.md`: материалы по Vue, Pinia и RxJS.
+- [LAB7_REPORT.md](LAB7_REPORT.md) и [LAB7_DEFENSE.md](LAB7_DEFENSE.md): отчёт и ответы на 20 вопросов ЛР №7.
+- [LAB6_REPORT.md](LAB6_REPORT.md), [LAB6_DEFENSE.md](LAB6_DEFENSE.md), [LAB6_REVIEW.md](LAB6_REVIEW.md): материалы и аудит ЛР №6.
+- [docs/assignments/](docs/assignments): методички ЛР №6 и ЛР №7.
+- [docs/archive/](docs/archive): архив отчётов и материалов ЛР №2–5 (`LAB2_DEFENSE.md` — `LAB5_START_HERE.md`).
+- [CHANGELOG.md](CHANGELOG.md): история изменений проекта.

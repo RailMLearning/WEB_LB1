@@ -1,6 +1,4 @@
-import { createReadStream } from "node:fs";
 import { open } from "node:fs/promises";
-import { createInterface } from "node:readline";
 
 export async function openJournal(path) {
     const file = await open(path, "a+", 0o600);
@@ -11,16 +9,41 @@ export async function openJournal(path) {
 
     try {
         const { size } = await file.stat();
-        const lines = createInterface({ input: createReadStream(path), crlfDelay: Infinity });
-        for await (const line of lines) {
-            const length = Buffer.byteLength(line) + 1;
-            if (offset + length > size) break;
-            const { id } = JSON.parse(line);
-            offsets.push({ offset, length });
-            ids.add(id);
-            offset += length;
+        const chunk = Buffer.allocUnsafe(64 * 1024);
+        let pos = 0;
+        let carry = Buffer.alloc(0);
+        let corrupt = false;
+
+        while (pos < size && !corrupt) {
+            const { bytesRead } = await file.read(chunk, 0, chunk.length, pos);
+            if (!bytesRead) break;
+            pos += bytesRead;
+            const buf = carry.length ? Buffer.concat([carry, chunk.subarray(0, bytesRead)]) : chunk.subarray(0, bytesRead);
+            let start = 0;
+            while (start < buf.length) {
+                const nl = buf.indexOf(0x0a, start);
+                if (nl === -1) break;
+                const lineEnd = nl > start && buf[nl - 1] === 0x0d ? nl - 1 : nl;
+                const rawLength = nl - start + 1;
+                try {
+                    const parsed = JSON.parse(buf.subarray(start, lineEnd).toString("utf8"));
+                    if (!parsed || typeof parsed.id !== "string") {
+                        corrupt = true;
+                        break;
+                    }
+                    offsets.push({ offset, length: rawLength });
+                    ids.add(parsed.id);
+                    offset += rawLength;
+                    start = nl + 1;
+                } catch {
+                    corrupt = true;
+                    break;
+                }
+            }
+            carry = corrupt || start >= buf.length ? Buffer.alloc(0) : Buffer.from(buf.subarray(start));
         }
-        // Перезапуск после остановки посреди записи. Java повторно пришлёт неподтверждённое событие.
+
+        // Перезапуск после обрыва записи или битой строки в конце файла.
         if (offset !== size) {
             await file.truncate(offset);
             await file.sync();

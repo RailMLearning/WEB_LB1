@@ -200,7 +200,7 @@ public class InputValidator {
                 sort,
                 order.equals("desc"),
                 integer(input, "page", 0, 0, 1000000),
-                integer(input, "size", 100000, 1, 100000));
+                integer(input, "size", 20, 1, 100000));
     }
 
     private int integer(JsonObject data, String field, int fallback, int min, int max) {

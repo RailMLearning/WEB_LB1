@@ -8,7 +8,8 @@ const guid = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 const endpoint = "/api/realtime/socket";
 const ticketMs = 30_000;
 const maxConnections = 256;
-const maxBuffer = 256 * 1024;
+const maxBuffer = 1024 * 1024;
+const maxFragments = 256;
 const maxMessage = Math.ceil(maxCsvBytes / 3) * 4 + 4096;
 const empty = Buffer.alloc(0);
 
@@ -64,7 +65,15 @@ export function attachWebSocket(server, command) {
     server.on("upgrade", (request, socket, head) => {
         socket.on("error", () => socket.destroy());
         if (request.url !== endpoint) return reject(socket, "404 Not Found");
-        if (request.method !== "GET" || request.headers.upgrade?.toLowerCase() !== "websocket")
+        const connectionTokens = (request.headers.connection || "")
+            .toLowerCase()
+            .split(",")
+            .map(value => value.trim());
+        if (
+            request.method !== "GET" ||
+            request.headers.upgrade?.toLowerCase() !== "websocket" ||
+            !connectionTokens.includes("upgrade")
+        )
             return reject(socket, "400 Bad Request");
         if (request.headers["sec-websocket-version"] !== "13") {
             return socket.end("HTTP/1.1 426 Upgrade Required\r\nSec-WebSocket-Version: 13\r\n"
@@ -89,7 +98,8 @@ export function attachWebSocket(server, command) {
 
         const client = { socket, expiresAt: authorization.expiresAt, pong: true };
         clients.add(client);
-        let pending = empty;
+        let pendingChunks = [];
+        let pendingBytes = 0;
         let fragments = [];
         let messageSize = 0;
         const running = new Set();
@@ -133,9 +143,38 @@ export function attachWebSocket(server, command) {
                 .finally(() => running.delete(id));
         }
 
+        function peekFrameNeed() {
+            if (pendingBytes < 2) return Infinity;
+            const headBytes = Buffer.allocUnsafe(Math.min(10, pendingBytes));
+            let copied = 0;
+            for (const part of pendingChunks) {
+                const take = Math.min(part.length, headBytes.length - copied);
+                part.copy(headBytes, copied, 0, take);
+                copied += take;
+                if (copied >= headBytes.length) break;
+            }
+            const lengthByte = headBytes[1] & 127;
+            if (lengthByte < 126) return 2 + 4 + lengthByte;
+            if (lengthByte === 126) {
+                if (headBytes.length < 4) return Infinity;
+                const ext = headBytes.readUInt16BE(2);
+                return ext < 126 ? 4 : 4 + 4 + ext;
+            }
+            if (headBytes.length < 10) return Infinity;
+            const size = headBytes.readBigUInt64BE(2);
+            if (size < 65536n || size >= 2n ** 63n || size > BigInt(maxMessage)) return 10;
+            return 10 + 4 + Number(size);
+        }
+
         function receive(chunk) {
-            if (closing) return;
-            let bytes = pending.length ? Buffer.concat([pending, chunk]) : chunk;
+            if (closing || !chunk?.length) return;
+            pendingChunks.push(chunk);
+            pendingBytes += chunk.length;
+            if (pendingBytes < peekFrameNeed()) {
+                if (pendingBytes > maxMessage + 14) return close(1009);
+                return;
+            }
+            let bytes = pendingChunks.length === 1 ? pendingChunks[0] : Buffer.concat(pendingChunks, pendingBytes);
             while (!closing && bytes.length >= 2) {
                 const opcode = bytes[0] & 15;
                 const final = Boolean(bytes[0] & 128);
@@ -179,7 +218,8 @@ export function attachWebSocket(server, command) {
                     if ((opcode === 0) !== Boolean(fragments.length)) return close(1002);
                     if (final && !fragments.length) dispatch(payload);
                     else {
-                        if (length || !fragments.length) fragments.push(payload);
+                        if (fragments.length >= maxFragments) return close(1009);
+                        if (length || !fragments.length) fragments.push(Buffer.from(payload));
                         messageSize += length;
                         if (final) {
                             const message = Buffer.concat(fragments, messageSize);
@@ -190,7 +230,13 @@ export function attachWebSocket(server, command) {
                     }
                 }
             }
-            pending = bytes;
+            if (bytes.length) {
+                pendingChunks = [Buffer.from(bytes)];
+                pendingBytes = bytes.length;
+            } else {
+                pendingChunks = [];
+                pendingBytes = 0;
+            }
         }
         socket.on("data", receive);
         if (head.length) receive(head);

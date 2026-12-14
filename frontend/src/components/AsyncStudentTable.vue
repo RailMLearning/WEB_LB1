@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, onUnmounted, ref } from "vue";
+import { onMounted, onUnmounted } from "vue";
 import { useAuthStore } from "../stores/auth.js";
 import { useStudentsStore } from "../stores/students.js";
 import StudentTable from "./StudentTable.vue";
@@ -11,8 +11,6 @@ const emit = defineEmits(["delete"]);
 
 const auth = useAuthStore();
 const store = useStudentsStore();
-
-const selected = ref(null);
 
 if (import.meta.server) await store.load();
 

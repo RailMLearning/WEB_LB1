@@ -1,5 +1,20 @@
 # Изменения лабораторных работ
 
+## 14.12.2026 — Лабораторная №7 (RAG по Telegram-чату) и аудит ЛР №6
+
+- Добавлен RAG-модуль на чистом Node.js в `realtime/rag/` (`cleaner.js`, `chunker.js`, `queue.js`, `providers.js`, `qdrant.js`, `service.js`) для чата «ВЯЗЬМА БАРАХОЛКА» с локальными Qdrant и Ollama (`bge-m3` + `qwen2.5:7b`).
+- Реализованы очистка Telegram JSON (с учётом `from_id` для удалённых аккаунтов, репостов, коротких интентов и почти-дублей), чанкинг с выравниванием по словам, фоновая FIFO-очередь с WebSocket-прогрессом `rag.index.progress`, атомарное переключение Qdrant alias, гибридный реранкинг и XML-изоляция `<ad>` с верификацией цитат и цен.
+- Добавлена страница `frontend/src/pages/rag.vue` (форма вопроса, статус подтверждения, карточки источников с раскрытием полного текста, панель диагностики поиска, прогресс индексации), прокси `/api/realtime/[...path].js` и локальный gateway `tools/local-gateway.mjs`.
+- Проведён аудит и усиление ЛР №6: восстановлен `size=20` по умолчанию в `InputValidator.java`, пакетное подтверждение outbox в `StudentEvents.java`, устойчивость `journal.js` к битым строкам и CRLF, O(N)-чтение кадров и `Connection: Upgrade` в `websocket.js`, push-прогресс `csv.import.progress` и `csv.active` в `imports.js` / `exchange.vue`, исправлен healthcheck Qdrant и разделение переменных Docker/локального `.env` в `compose.lab7.yaml`.
+- Систематизированы файлы проекта: методички перенесены в `docs/assignments/`, архив отчётов ЛР №2–5 — в `docs/archive/`, удалены дубликаты.
+
+## 01.12.2026 — Лабораторная №6 (сервис реального времени на Node.js и WebSocket)
+
+- Добавлен отдельный backend-сервис `realtime/` на чистом Node.js (RFC 6455 WebSocket, NDJSON-журнал аудита с `fsync`, фоновый импорт и потоковый экспорт CSV).
+- В Java добавлена таблица `student_event_outbox` (`V2__student_event_outbox.sql`) и защищённый префикс `/api/internal/realtime/events`.
+- В Nuxt добавлены страницы `/audit`, `/exchange` и статусное подключение WebSocket в `layouts/default.vue`.
+- Добавлена конфигурация `realtime/nginx.conf` и `compose.lab6.yaml`.
+
 ## 24.11.2026. Перенос на Nuxt
 
 - Frontend перенесён с Vue SPA на Nuxt 4. Компоненты, хранилища Pinia, поток RxJS, валидация и стили

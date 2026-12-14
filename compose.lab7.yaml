@@ -1,0 +1,44 @@
+services:
+  qdrant:
+    image: qdrant/qdrant:v1.14.1
+    volumes:
+      - lab7-qdrant:/qdrant/storage
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333 && printf \"GET /healthz HTTP/1.0\\r\\n\\r\\n\" >&3 && grep -q \"200 OK\" <&3'"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  ollama:
+    image: ollama/ollama:latest
+    volumes:
+      - lab7-ollama:/root/.ollama
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  realtime:
+    environment:
+      QDRANT_URL: ${DOCKER_QDRANT_URL:-http://qdrant:6333}
+      QDRANT_COLLECTION: ${QDRANT_COLLECTION:-vyazma_baraholka}
+      OLLAMA_URL: ${DOCKER_OLLAMA_URL:-http://ollama:11434}
+      RAG_EMBED_PROVIDER: ${RAG_EMBED_PROVIDER:-ollama}
+      RAG_LLM_PROVIDER: ${RAG_LLM_PROVIDER:-ollama}
+      RAG_EMBED_MODEL: ${RAG_EMBED_MODEL:-bge-m3}
+      RAG_LLM_MODEL: ${RAG_LLM_MODEL:-qwen2.5:7b}
+      RAG_EXPORT_PATH: ${DOCKER_RAG_EXPORT_PATH:-/app/rag-data/vyazma_baraholka.json}
+      OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    volumes:
+      - ./rag-data:/app/rag-data:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      qdrant:
+        condition: service_healthy
+
+volumes:
+  lab7-qdrant:
+  lab7-ollama:

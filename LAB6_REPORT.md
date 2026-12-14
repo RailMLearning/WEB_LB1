@@ -68,14 +68,14 @@ Node.js отправляет `student.created`, `student.updated` и `student.de
 Экспорт получает список из Java за один запрос в порядке ИСУ и передаёт CSV порциями
 в WebSocket. Предел одной выгрузки — 100 000 записей. Заголовки выгрузки подходят для импорта.
 
-| Запрос или команда | Результат |
+| Команда или запрос | Результат |
 | --- | --- |
 | `POST /api/realtime/ticket` | Одноразовый билет |
 | `GET /api/realtime/socket` | WebSocket Upgrade |
 | `journal.list` | Записи журнала с параметрами `limit` и `before` |
 | `csv.export` | Порции CSV и имя файла |
 | `csv.import` | Задача импорта, CSV передаётся в Base64 |
-| `csv.status` | Прогресс и результат задачи для её автора по `jobId` |
+| `csv.status` / `csv.active` | Прогресс и восстановление активной задачи по `jobId` |
 
 Команда содержит `id`, `type` и `params`. Ответ возвращает тот же `id` и поле `data` или
 `error` со статусом и сообщением. При экспорте сначала приходят сообщения с `id` и `chunk`,
@@ -85,16 +85,15 @@ Node.js отправляет `student.created`, `student.updated` и `student.de
 
 ```bash
 npm run setup
-docker compose config --services
-docker compose up --build -d
+docker compose -f compose.lab3.yaml -f compose.lab6.yaml config --services
+docker compose -f compose.lab3.yaml -f compose.lab6.yaml up --build -d
 npm ci
 npm test
 npm run test:ui
 npm run test:ui:lab6
 ```
 
-`npm run setup` добавляет служебный секрет и к существующей конфигурации. Nginx слушает
-`FRONTEND_PORT` (8080 по умолчанию). PostgreSQL и журнал используют разные тома.
+`npm run setup` добавляет служебный секрет к существующей конфигурации. Команда с `-f compose.lab3.yaml -f compose.lab6.yaml` запускает контур ЛР №6 без сервисов ЛР №7 (корневой `compose.yaml` поднимает весь стек с Qdrant и Ollama). Nginx слушает `FRONTEND_PORT` (8080 по умолчанию). PostgreSQL и журнал используют разные тома.
 
 1. Войдите под ADMIN в двух вкладках. Создайте, измените и удалите запись. В другой вкладке
    должны появиться три уведомления, а в журнале — записи с именем администратора.
@@ -105,7 +104,7 @@ npm run test:ui:lab6
 4. Войдите под USER. Таблица, карточка и профиль доступны. `/audit` и `/exchange` ведут на
    страницу отказа, а API билетов отвечает 403.
 
-Прошли 17 тестов JavaScript, 8 тестов Java, сборка Nuxt и оба браузерных сценария. После
+Прошли 21 unit/интеграционный тест JavaScript (14 frontend, 4 realtime/CSV/journal и 3 RAG), 8 тестов Java, сборка Nuxt и браузерные сценарии. После
 перезапуска Node.js через WebSocket вернулись те же 34 записи журнала в том же порядке.
 Конфигурация Compose проверена командой `config`. Браузерные проверки выполнены на напрямую
 запущенных Nginx, Nuxt, WildFly, PostgreSQL и Node.js.
@@ -147,7 +146,9 @@ Nginx передаёт `Upgrade` и `Connection` только в маршрут 
     подтверждения, а при повторе распознаёт её по UUID.
 14. **CSV.** Используется UTF-8. Поле с запятой, кавычкой или переводом строки заключается
     в кавычки, внутренние кавычки удваиваются. Структуру файла проверяет Node, поля проверяет Java.
-15. **Фоновые задачи.** Импорт публикует прогресс и статус `running`, `done` или `failed`,
-    сообщает о частичных ошибках. Экспорт отдаёт строки потоком и учитывает скорость клиента.
-16. **Nginx.** URL определяет upstream в сети Compose. Upgrade и Connection передаются явно
-    в WebSocket-маршруте. SSE и обычные HTTP-запросы продолжают идти по HTTP.
+15. **Фоновые задачи.** Импорт публикует push-прогресс `csv.import.progress` по WebSocket и статус
+    `running`, `done` или `failed` (плюс `csv.active` для восстановления после обновления страницы),
+    сообщает о частичных ошибках. Экспорт отдаёт строки порциями и учитывает скорость клиента.
+16. **Nginx.** Маршрутизация идёт по префиксам (`/api/realtime/socket`, `/api/realtime/`, `/api/`, `/`).
+    Для WebSocket включён `proxy_http_version 1.1`, `Upgrade` и `Connection` через `map`, `proxy_buffering off`
+    и `proxy_read_timeout 65s` (запас > 3× интервала Ping 20 с). В Compose `restart: true` пересоздаёт Nginx при смене IP контейнера `realtime`.

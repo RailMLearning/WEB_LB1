@@ -1,5 +1,5 @@
 <script setup>
-import { onUnmounted, ref } from "vue";
+import { onMounted, onUnmounted, ref, watch } from "vue";
 import { useRealtimeStore } from "../stores/realtime.js";
 import AppNotice from "../components/AppNotice.vue";
 import PageHeading from "../components/PageHeading.vue";
@@ -15,25 +15,69 @@ const importError = ref("");
 const exportError = ref("");
 const controller = new AbortController();
 let pollTimer;
+let stopCsvWatch;
+let stopStatusWatch;
+
+function applyJob(data) {
+    if (!data) return;
+    if (job.value && job.value.id === data.id && data.processed < job.value.processed && data.status === "running") {
+        return;
+    }
+    job.value = data;
+    importing.value = data.status === "running";
+    if (data.status !== "running") clearTimeout(pollTimer);
+}
+
+onMounted(() => {
+    stopCsvWatch = watch(
+        () => realtime.csvJob,
+        data => {
+            if (!data || (job.value && job.value.id !== data.id && importing.value)) return;
+            applyJob(data);
+        }
+    );
+    stopStatusWatch = watch(
+        () => realtime.status,
+        async status => {
+            if (status === "online" && !job.value) {
+                try {
+                    const active = await realtime.request("csv.active", {}, { signal: controller.signal });
+                    if (active) applyJob(active);
+                } catch {}
+            } else if (status === "forbidden") {
+                clearTimeout(pollTimer);
+                importing.value = false;
+            }
+        },
+        { immediate: true }
+    );
+});
+
 onUnmounted(() => {
     controller.abort();
     clearTimeout(pollTimer);
+    stopCsvWatch?.();
+    stopStatusWatch?.();
 });
 
 async function poll() {
-    if (realtime.status !== "online") {
-        pollTimer = setTimeout(poll, 750);
+    if (realtime.status === "forbidden") {
+        importing.value = false;
         return;
     }
+    if (realtime.status !== "online") {
+        pollTimer = setTimeout(poll, 1000);
+        return;
+    }
+    if (!job.value?.id) return;
     try {
         const data = await realtime.request("csv.status", { jobId: job.value.id }, { signal: controller.signal });
-        job.value = data;
-        if (data.status === "running") pollTimer = setTimeout(poll, 750);
-        else importing.value = false;
+        applyJob(data);
+        if (data.status === "running") pollTimer = setTimeout(poll, 1500);
     } catch (error) {
         if (controller.signal.aborted) return;
         if (realtime.status !== "online" || error.status === 401) {
-            pollTimer = setTimeout(poll, 750);
+            pollTimer = setTimeout(poll, 1000);
             return;
         }
         importError.value = error.message;
@@ -44,7 +88,7 @@ async function poll() {
 function base64(file) {
     return new Promise((resolve, reject) => {
         const reader = new FileReader();
-        reader.addEventListener("load", () => resolve(reader.result.split(",", 2)[1]));
+        reader.addEventListener("load", () => resolve(String(reader.result || "").split(",", 2)[1] ?? ""));
         reader.addEventListener("error", () => reject(new Error("Не удалось прочитать файл.")));
         reader.readAsDataURL(file);
     });
@@ -54,6 +98,10 @@ async function upload() {
     if (!file.value || importing.value) return;
     importError.value = "";
     job.value = null;
+    if (file.value.size === 0) {
+        importError.value = "Файл CSV пуст.";
+        return;
+    }
     if (file.value.size > 1024 * 1024) {
         importError.value = "Размер CSV превышает 1 МиБ.";
         return;
@@ -63,9 +111,8 @@ async function upload() {
         const csv = await base64(file.value);
         const data = await realtime.request("csv.import", { csv }, { signal: controller.signal });
         if (controller.signal.aborted) return;
-        job.value = data;
-        if (data.status === "running") pollTimer = setTimeout(poll, 500);
-        else importing.value = false;
+        applyJob(data);
+        if (data.status === "running") pollTimer = setTimeout(poll, 1500);
     } catch (error) {
         if (controller.signal.aborted) return;
         importError.value = error.message;
