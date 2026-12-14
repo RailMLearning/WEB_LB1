@@ -8,7 +8,7 @@ defineEmits(["delete"]);
 <template>
     <div class="table-scroll">
         <table
-            class="student-table"
+            class="student-table registry-table"
             :aria-busy="loading"
         >
             <caption class="sr-only">
@@ -38,12 +38,12 @@ defineEmits(["delete"]);
                             {{ student.fio }} </NuxtLink
                         ><span class="student-id">ИСУ {{ student.isu }}</span>
                     </td>
-                    <td>{{ student.grid }}</td>
-                    <td>
+                    <td data-label="Группа">{{ student.grid }}</td>
+                    <td data-label="Общежитие / комната">
                         <span class="room-number">{{ student.dnum }} / {{ student.rnum }}</span>
                     </td>
-                    <td>{{ formatDate(student.expdate) }}</td>
-                    <td>
+                    <td data-label="Дата заселения">{{ formatDate(student.expdate) }}</td>
+                    <td data-label="Иностранец">
                         <span :class="['foreign-label', { foreign: student.foreigner }]">
                             {{ student.foreigner ? "Да" : "Нет" }}
                         </span>

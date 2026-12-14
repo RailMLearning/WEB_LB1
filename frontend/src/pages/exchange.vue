@@ -2,6 +2,7 @@
 import { onMounted, onUnmounted, ref, watch } from "vue";
 import { useRealtimeStore } from "../stores/realtime.js";
 import AppNotice from "../components/AppNotice.vue";
+import AppIcon from "../components/AppIcon.vue";
 import PageHeading from "../components/PageHeading.vue";
 
 definePageMeta({ requiresAuth: true, adminOnly: true, realtimeOnly: true, title: "Импорт и экспорт CSV" });
@@ -156,7 +157,7 @@ async function download() {
                     <input type="file" accept=".csv,text/csv" :disabled="importing" @change="file = $event.target.files[0]" />
                 </label>
                 <button type="submit" class="button button-primary" :disabled="!file || importing || realtime.status !== 'online'">
-                    {{ importing ? "Импортируем…" : "Импортировать" }}
+                    <AppIcon name="upload" /> {{ importing ? "Импортируем…" : "Импортировать" }}
                 </button>
             </form>
             <AppNotice v-if="importError || job?.message" kind="error">{{ importError || job.message }}</AppNotice>
@@ -173,11 +174,11 @@ async function download() {
                 </ul>
             </div>
         </section>
-        <section class="content-panel">
+        <section class="export-section">
             <h2>Экспорт студентов</h2>
             <p>Выгрузите список целиком. Его заголовки подходят и для импорта.</p>
             <button type="button" class="button button-secondary" :disabled="exporting || realtime.status !== 'online'" @click="download">
-                {{ exporting ? "Готовим файл…" : "Скачать CSV" }}
+                <AppIcon name="download" /> {{ exporting ? "Готовим файл…" : "Скачать CSV" }}
             </button>
             <AppNotice v-if="exportError" kind="error">{{ exportError }}</AppNotice>
         </section>

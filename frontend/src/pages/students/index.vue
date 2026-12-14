@@ -14,6 +14,7 @@ definePageMeta({ requiresAuth: true, title: "Студенты" });
 
 const auth = useAuthStore();
 const store = useStudentsStore();
+if (import.meta.server) await store.load();
 const selected = ref(null);
 const deleting = ref(false);
 const deleteError = ref("");
@@ -114,7 +115,7 @@ async function remove() {
                     :disabled="store.loading"
                     @click="store.reload()"
                 >
-                    ↻
+                    <AppIcon name="refresh" />
                 </button>
             </div>
         </div>

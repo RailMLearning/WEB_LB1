@@ -1,5 +1,6 @@
 <script setup>
 import { useAuthStore } from "../stores/auth.js";
+import AppIcon from "../components/AppIcon.vue";
 import PageHeading from "../components/PageHeading.vue";
 import AppNotice from "../components/AppNotice.vue";
 import LoadingState from "../components/LoadingState.vue";
@@ -71,7 +72,7 @@ const { status, error, refresh } = useLazyAsyncData("profile", () => auth.loadPr
             class="button button-secondary"
             @click="refresh()"
         >
-            Обновить данные
+            <AppIcon name="refresh" /> Обновить данные
         </button>
     </section>
 </template>

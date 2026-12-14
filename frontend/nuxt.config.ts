@@ -18,7 +18,7 @@ export default defineNuxtConfig({
             title: "Студенты общежития",
             meta: [
                 { name: "viewport", content: "width=device-width, initial-scale=1" },
-                { name: "theme-color", content: "#234acb" }
+                { name: "theme-color", content: "#103e35" }
             ],
             link: [{ rel: "icon", href: "/favicon.ico" }]
         }

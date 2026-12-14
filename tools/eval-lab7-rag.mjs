@@ -21,6 +21,27 @@ try {
     const rawJson = JSON.parse(await readFile(exportPath, "utf8"));
     const cleaned = cleanTelegramExport(rawJson);
     const chunked = chunkMessages(cleaned.messages, { maxChars: 900, overlapChars: 150 });
+    const chunkSizeComparison = [
+        { label: "small (300/60)", maxChars: 300, overlapChars: 60 },
+        { label: "production (900/150)", maxChars: 900, overlapChars: 150 },
+        { label: "large (1800/300)", maxChars: 1800, overlapChars: 300 }
+    ].map(cfg => {
+        const res = cfg.maxChars === 900
+            ? chunked
+            : chunkMessages(cleaned.messages, { maxChars: cfg.maxChars, overlapChars: cfg.overlapChars });
+        const totalChunks = res.stats.totalChunks || 1;
+        return {
+            label: cfg.label,
+            maxChars: cfg.maxChars,
+            overlapChars: cfg.overlapChars,
+            totalChunks: res.stats.totalChunks,
+            avgChunkChars: res.stats.avgChunkChars,
+            maxChunkChars: res.stats.maxChunkChars,
+            splitChunks: res.stats.splitChunks,
+            multiMessageChunks: res.stats.multiMessageChunks,
+            pctSplit: Number(((res.stats.splitChunks / totalChunks) * 100).toFixed(2))
+        };
+    });
 
     const qdrant = createQdrantClient();
     const providers = createRagProviders();
@@ -35,7 +56,8 @@ try {
         dateFrom: cleaned.dateFrom,
         dateTo: cleaned.dateTo,
         cleaning: cleaned.stats,
-        chunking: chunked.stats
+        chunking: chunked.stats,
+        chunkSizeComparison
     }, null, 2));
 
     const multiExample = chunked.chunks.find(c => c.messageIds.length > 1);
@@ -113,6 +135,7 @@ try {
         evaluatedAt: new Date().toISOString(),
         exportPath,
         indexStats: finalJob.stats,
+        chunkSizeComparison,
         websocketEventsCount: events.length,
         examples: {
             replyThreadChunk: multiExample || null,

@@ -4,6 +4,7 @@ import { studentActions } from "../services/realtime.js";
 import { useRealtimeStore } from "../stores/realtime.js";
 import AppNotice from "../components/AppNotice.vue";
 import LoadingState from "../components/LoadingState.vue";
+import AppIcon from "../components/AppIcon.vue";
 import PageHeading from "../components/PageHeading.vue";
 
 definePageMeta({ requiresAuth: true, adminOnly: true, realtimeOnly: true, title: "Журнал действий" });
@@ -41,7 +42,7 @@ onUnmounted(() => {
 <template>
     <PageHeading title="Журнал действий">
         <button class="button button-secondary" :disabled="status === 'pending' || realtime.status !== 'online'" @click="refresh()">
-            Обновить журнал
+            <AppIcon name="refresh" /> Обновить журнал
         </button>
     </PageHeading>
     <section class="records-panel" aria-label="События журнала">
@@ -50,7 +51,7 @@ onUnmounted(() => {
         </div>
         <LoadingState v-else-if="!page" :label="realtime.status === 'online' ? 'Загружаем журнал…' : 'Ждём подключения…'" />
         <div v-else-if="page.items.length" class="table-scroll">
-            <table class="student-table" :aria-busy="status === 'pending'">
+            <table class="student-table audit-table" :aria-busy="status === 'pending'">
                 <thead>
                     <tr>
                         <th scope="col">Время</th>
@@ -62,14 +63,14 @@ onUnmounted(() => {
                 <tbody>
                     <tr v-for="event in page.items" :key="event.id">
                         <td><time :datetime="event.at">{{ dateFormat.format(new Date(event.at)) }}</time></td>
-                        <td>{{ studentActions[event.type] }}</td>
+                        <td><span class="audit-action" :data-action="event.type">{{ studentActions[event.type] }}</span></td>
                         <td>
                             <strong>{{ event.student.fio }}</strong>
                             <span class="student-id">
                                 ИСУ {{ event.previousIsu ? `${event.previousIsu} → ` : "" }}{{ event.student.isu }}
                             </span>
                         </td>
-                        <td>{{ event.actor.username }}</td>
+                        <td data-label="Администратор">{{ event.actor.username }}</td>
                     </tr>
                 </tbody>
             </table>

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useAuthStore } from "../stores/auth.js";
 import { useRealtimeStore } from "../stores/realtime.js";
 import { useStudentsStore } from "../stores/students.js";
@@ -14,7 +14,16 @@ const students = useStudentsStore();
 const realtimeEnabled = useRuntimeConfig().public.realtimeEnabled;
 const route = useRoute();
 const initials = computed(() => auth.user?.username.slice(0, 2).toUpperCase() || "");
+const menuOpen = ref(false);
+const menuToggle = ref(null);
+watch(() => route.fullPath, () => { menuOpen.value = false; });
 let stopWatching;
+
+function closeMenu() {
+    if (!menuOpen.value) return;
+    menuOpen.value = false;
+    menuToggle.value?.focus();
+}
 
 onMounted(() => {
     if (!realtimeEnabled) return;
@@ -72,15 +81,27 @@ async function signOut() {
 
 <template>
     <div class="app-layout">
-        <aside class="sidebar">
+        <aside class="sidebar" :class="{ expanded: menuOpen }" @keydown.esc="closeMenu">
             <NuxtLink
                 to="/students"
                 class="brand"
             >
-                <span class="brand-mark"><AppIcon name="building" /></span>
-                <span>Общежитие<span class="brand-subtitle">Учёт студентов</span></span>
+                <AppIcon name="campus" />
+                <span>Общежитие<span class="brand-subtitle">Университет ИТМО</span></span>
             </NuxtLink>
+            <button
+                ref="menuToggle"
+                class="icon-button menu-toggle"
+                aria-controls="main-navigation"
+                :aria-expanded="menuOpen"
+                :aria-label="menuOpen ? 'Закрыть меню' : 'Открыть меню'"
+                @click="menuOpen = !menuOpen"
+            >
+                <AppIcon :name="menuOpen ? 'close' : 'menu'" />
+            </button>
             <nav
+                id="main-navigation"
+                @click="menuOpen = false"
                 aria-label="Главная навигация"
                 class="navigation"
             >
@@ -90,19 +111,20 @@ async function signOut() {
                 >
                     <AppIcon name="users" /> Студенты
                 </NuxtLink>
+                <template v-if="auth.isAuthenticated && realtimeEnabled">
+                    <NuxtLink to="/rag"><AppIcon name="search" /> Поиск по барахолке</NuxtLink>
+                </template>
+                <template v-if="auth.isAdmin && realtimeEnabled">
+                    <NuxtLink to="/audit"><AppIcon name="history" /> Журнал действий</NuxtLink>
+                    <NuxtLink to="/exchange"><AppIcon name="exchange" /> Импорт и экспорт CSV</NuxtLink>
+                </template>
+                <hr />
                 <NuxtLink
                     v-if="auth.isAuthenticated"
                     to="/profile"
                 >
                     <AppIcon name="user" /> Мой профиль
                 </NuxtLink>
-                <template v-if="auth.isAuthenticated && realtimeEnabled">
-                    <NuxtLink to="/rag"><AppIcon name="search" /> Поиск по барахолке</NuxtLink>
-                </template>
-                <template v-if="auth.isAdmin && realtimeEnabled">
-                    <NuxtLink to="/audit"><AppIcon name="book" /> Журнал действий</NuxtLink>
-                    <NuxtLink to="/exchange"><AppIcon name="file" /> Импорт и экспорт CSV</NuxtLink>
-                </template>
                 <NuxtLink to="/docs"><AppIcon name="book" /> Документация API</NuxtLink>
             </nav>
             <div class="sidebar-bottom">
@@ -130,11 +152,23 @@ async function signOut() {
         </aside>
         <div class="workspace">
             <header class="topbar">
-                <span>Студенческое общежитие</span>
+                <span class="topbar-title"><AppIcon name="building" /> Студенческое общежитие</span>
+                <div
+                    v-if="auth.isAdmin && realtimeEnabled"
+                    class="realtime-status"
+                    :data-status="realtime.status"
+                    aria-live="polite"
+                >
+                    <span v-if="realtime.status === 'online'">WebSocket подключён</span>
+                    <span v-else-if="realtime.status === 'connecting'">Подключаем уведомления…</span>
+                    <span v-else-if="realtime.status === 'forbidden'">Доступ к WebSocket запрещён</span>
+                    <span v-else-if="realtime.status === 'offline'">Связь с уведомлениями прервана</span>
+                </div>
                 <span
                     class="role-badge"
                     v-if="auth.isAuthenticated"
                 >
+                    <AppIcon :name="auth.isAdmin ? 'verified' : 'eye'" />
                     {{ auth.isAdmin ? "Управление записями" : "Просмотр записей" }}
                 </span>
             </header>
@@ -143,15 +177,11 @@ async function signOut() {
                 class="main-content"
             >
                 <div
-                    v-if="auth.isAdmin && realtimeEnabled"
-                    class="realtime-status"
+                    v-if="auth.isAdmin && realtimeEnabled && realtime.event"
+                    class="event-strip"
                     aria-live="polite"
                 >
-                    <span v-if="realtime.status === 'online'">WebSocket подключён</span>
-                    <span v-else-if="realtime.status === 'connecting'">Подключаем уведомления…</span>
-                    <span v-else-if="realtime.status === 'forbidden'">Доступ к WebSocket запрещён</span>
-                    <span v-else-if="realtime.status === 'offline'">Связь с уведомлениями прервана</span>
-                    <span v-if="realtime.event">
+                    <span>
                         {{ studentActions[realtime.event.type] }} · {{ realtime.event.student.fio }}
                         (ИСУ {{ realtime.event.student.isu }})
                     </span>

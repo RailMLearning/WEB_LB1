@@ -5,8 +5,8 @@ defineEmits(["back"]);
 
 <template>
     <section class="empty-state error-page">
-        <p class="error-code">{{ code }}</p>
         <h1>{{ title }}</h1>
+        <p class="error-code">{{ code }}</p>
         <p>{{ text }}</p>
         <button
             class="button button-primary"

@@ -113,6 +113,10 @@ npm run test:ui:lab6
 Nginx передаёт `Upgrade` и `Connection` только в маршрут сокета. Тайм-аут чтения 65 секунд
 оставляет запас между Ping. [Документация Nginx](https://nginx.org/en/docs/http/websocket.html)
 
+Интерфейс ЛР №5–7 получил единый дизайн-редизайн (`Unbounded` / `Golos Text` / `IBM Plex Mono`), а также исправление SSR-гидратации на `/students` (`if (import.meta.server) await store.load()`).
+
+![Журнал действий в реальном времени ЛР №6](docs/screenshots/lab6-audit.png)
+
 ## Вопросы к защите
 
 1. **Node.js, V8 и libuv.** V8 исполняет JavaScript. Node предоставляет API операционной системы,

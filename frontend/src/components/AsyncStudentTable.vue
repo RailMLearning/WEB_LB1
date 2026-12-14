@@ -12,7 +12,7 @@ const emit = defineEmits(["delete"]);
 const auth = useAuthStore();
 const store = useStudentsStore();
 
-if (import.meta.server) await store.load();
+if (import.meta.server && store.loading) await store.load();
 
 let disconnect;
 onMounted(() => {

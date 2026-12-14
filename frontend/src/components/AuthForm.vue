@@ -1,7 +1,11 @@
 <script setup>
-import { computed, reactive } from "vue";
+import { computed, reactive, ref } from "vue";
 import { validateAuth } from "../services/validation.js";
 
+import AppIcon from "./AppIcon.vue";
+
+const showPassword = ref(false);
+const icons = { username: "user", email: "mail", password: "lock" };
 const props = defineProps({ registering: Boolean, busy: Boolean, serverErrors: Object });
 const emit = defineEmits(["submit", "clear-error"]);
 const data = reactive({ username: "", email: "", password: "" });
@@ -52,21 +56,33 @@ function submit() {
                 class="field"
             >
                 <label :for="`auth-${field.name}`">{{ field.label }}</label>
-                <input
-                    :id="`auth-${field.name}`"
-                    :name="field.name"
-                    :type="field.type"
-                    v-model="data[field.name]"
-                    :autocomplete="field.autocomplete"
-                    :maxlength="field.max"
-                    required
-                    :aria-invalid="Boolean(errors[field.name] || serverErrors?.[field.name])"
-                    :aria-describedby="`auth-${field.name}-error`"
-                    @input="
-                        delete errors[field.name];
-                        emit('clear-error', field.name);
-                    "
-                />
+                <div class="auth-input">
+                    <AppIcon :name="icons[field.name]" />
+                    <input
+                        :id="`auth-${field.name}`"
+                        :name="field.name"
+                        :type="field.type === 'password' && showPassword ? 'text' : field.type"
+                        v-model="data[field.name]"
+                        :autocomplete="field.autocomplete"
+                        :maxlength="field.max"
+                        required
+                        :aria-invalid="Boolean(errors[field.name] || serverErrors?.[field.name])"
+                        :aria-describedby="`auth-${field.name}-error`"
+                        @input="
+                            delete errors[field.name];
+                            emit('clear-error', field.name);
+                        "
+                    />
+                    <button
+                        v-if="field.type === 'password'"
+                        type="button"
+                        class="icon-button"
+                        :aria-label="showPassword ? 'Скрыть пароль' : 'Показать пароль'"
+                        @click="showPassword = !showPassword"
+                    >
+                        <AppIcon :name="showPassword ? 'eyeOff' : 'eye'" />
+                    </button>
+                </div>
                 <span
                     :id="`auth-${field.name}-error`"
                     class="field-error"
@@ -90,6 +106,7 @@ function submit() {
                     aria-hidden="true"
                 ></span>
                 {{ busy ? "Подождите…" : registering ? "Создать аккаунт" : "Войти" }}
+                <AppIcon v-if="!busy" name="forward" />
             </button>
         </fieldset>
     </form>
