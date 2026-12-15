@@ -62,7 +62,7 @@ button:disabled, input:disabled, select:disabled, textarea:disabled, .disabled-l
 }
 .disabled-link { pointer-events: none; }
 :focus-visible { outline: 3px solid var(--green); outline-offset: 3px; }
-input:not([type="radio"], [type="checkbox"]), textarea, select {
+input:not([type="radio"], [type="checkbox"], .sr-only), textarea, select {
     display: block;
     width: 100%;
     min-height: 44px;
@@ -698,6 +698,150 @@ progress::-moz-progress-bar, meter::-moz-meter-bar { background: var(--green); }
 .rag-steps .complete span, .rag-steps li.complete::after { border: 0; background: var(--green); }
 .rag-steps .complete .icon { visibility: visible; color: white; }
 
+/* Visual product search by photo (/visual-search) */
+.vision-form { position: relative; display: grid; gap: 18px; }
+.vision-dropzone {
+    display: grid;
+    justify-items: center;
+    text-align: center;
+    gap: 8px;
+    padding: 36px 20px;
+    border: 1.5px dashed var(--control);
+    border-radius: 10px;
+    background: var(--paper);
+    cursor: pointer;
+    transition: border-color .15s, background-color .15s;
+}
+.vision-dropzone:hover, .vision-dropzone.dragging {
+    border-color: var(--green);
+    background: var(--tint);
+}
+.vision-dropzone .icon { width: 32px; height: 32px; color: var(--green); }
+.vision-dropzone strong { font-size: 15px; color: var(--ink); }
+.vision-dropzone span { font-size: 13px; color: var(--muted); max-width: 44ch; }
+.vision-preview {
+    display: grid;
+    grid-template-columns: 148px minmax(0, 1fr);
+    gap: 18px;
+    align-items: center;
+    padding: 14px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+}
+.vision-preview img {
+    width: 148px;
+    height: 112px;
+    object-fit: cover;
+    border-radius: 7px;
+    background: #e4ebe6;
+    display: block;
+}
+.vision-preview-meta { display: grid; gap: 6px; min-width: 0; }
+.vision-preview-meta strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vision-preview-meta span { font: 12px/1.5 var(--font-mono); color: var(--muted); }
+.vision-preview-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.vision-preview-actions .button { min-height: 38px; padding-block: 7px; font-size: 13px; }
+.vision-hint-field input { font-size: 14px; }
+.vision-card { margin-top: 26px; display: grid; gap: 14px; }
+.vision-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.vision-card-head h2 { font-size: 22px; }
+.vision-brand { margin-top: 4px; color: var(--green); font-weight: 560; font-size: 14px; }
+.vision-summary { color: var(--ink); font-size: 15px; max-width: 68ch; }
+.vision-tags { display: flex; flex-wrap: wrap; gap: 7px; list-style: none; margin: 0; padding: 0; }
+.vision-tags li {
+    padding: 4px 10px;
+    border-radius: 6px;
+    background: var(--tint);
+    color: var(--forest);
+    font-size: 13px;
+}
+.vision-refine { padding-top: 14px; border-top: 1px solid var(--line); }
+.vision-refine-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.vision-pipeline { margin-bottom: 18px; }
+.vision-nav-link { width: 100%; font-size: 13px; }
+
+/* Anime Catgirl persona (/neko and toggle in /visual-search) */
+.neko-hero {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 20px;
+    align-items: center;
+    padding: 20px 24px;
+    margin-bottom: 24px;
+    background: white;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+}
+.neko-avatar {
+    width: 96px;
+    height: 96px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid var(--lime);
+    background: var(--tint);
+    display: block;
+    flex: none;
+}
+.neko-hero-copy { min-width: 0; }
+.neko-hero-copy h2 { font-size: 20px; margin-bottom: 6px; }
+.neko-hero-copy p { color: var(--muted); font-size: 15px; max-width: 62ch; }
+.neko-reply {
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr);
+    gap: 14px;
+    align-items: start;
+    margin-top: 28px;
+}
+.neko-reply .rag-answer { margin-top: 0; }
+.neko-avatar-sm {
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 2px solid var(--lime);
+    background: var(--tint);
+    display: block;
+}
+.neko-card-side {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 16px;
+}
+.neko-card-side .neko-avatar-sm { width: 56px; height: 56px; }
+.neko-card-side strong { display: block; font-size: 15px; }
+.neko-card-side span { font-size: 13px; color: var(--muted); }
+.neko-persona-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+}
+.neko-persona-switch label { cursor: pointer; }
+.neko-persona-switch label span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 11px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 550;
+    color: var(--muted);
+}
+.neko-persona-switch input:checked + span {
+    background: var(--lime);
+    color: var(--forest);
+    font-weight: 600;
+}
+.neko-persona-switch input:focus-visible + span {
+    outline: 2px solid var(--green);
+    outline-offset: 2px;
+}
+
 /* Reflow navigation first, then the two-column work areas. */
 @media (max-width: 1199px) {
     :root { --gutter: 26px; }
@@ -824,6 +968,16 @@ progress::-moz-progress-bar, meter::-moz-meter-bar { background: var(--green); }
     .rag-similarity, .rag-candidate-data strong { margin-left: 0; }
     .rag-source-meta, .rag-candidate-data { gap: 6px 12px; }
     .rag-answer-head { gap: 10px; }
+    .vision-preview { grid-template-columns: minmax(0, 1fr); }
+    .vision-preview img { width: 100%; height: 180px; }
+    .vision-refine-row { grid-template-columns: minmax(0, 1fr); }
+    .vision-refine-row .button { width: 100%; }
+    .neko-hero { grid-template-columns: minmax(0, 1fr); justify-items: start; padding: 18px; }
+    .neko-avatar { width: 78px; height: 78px; }
+    .neko-reply { grid-template-columns: minmax(0, 1fr); }
+    .neko-persona-switch { width: 100%; }
+    .neko-persona-switch label { flex: 1; text-align: center; }
+    .neko-persona-switch label span { width: 100%; justify-content: center; }
     .swagger-container { padding-block: 6px; }
 }
 @media (max-width: 370px) {

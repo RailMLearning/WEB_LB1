@@ -26,8 +26,10 @@ services:
       OLLAMA_URL: ${DOCKER_OLLAMA_URL:-http://ollama:11434}
       RAG_EMBED_PROVIDER: ${RAG_EMBED_PROVIDER:-ollama}
       RAG_LLM_PROVIDER: ${RAG_LLM_PROVIDER:-ollama}
+      RAG_VISION_PROVIDER: ${RAG_VISION_PROVIDER:-ollama}
       RAG_EMBED_MODEL: ${RAG_EMBED_MODEL:-bge-m3}
       RAG_LLM_MODEL: ${RAG_LLM_MODEL:-qwen2.5:7b}
+      RAG_VISION_MODEL: ${RAG_VISION_MODEL:-qwen2.5vl:3b}
       RAG_EXPORT_PATH: ${DOCKER_RAG_EXPORT_PATH:-/app/rag-data/vyazma_baraholka.json}
       OPENAI_BASE_URL: ${OPENAI_BASE_URL:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}

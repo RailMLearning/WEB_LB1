@@ -301,11 +301,32 @@ test("RAG endpoints, очередь с WebSocket-прогрессом, прав�
                 return [0, 0, 1];
             });
         },
-        async generateJson({ user: prompt }) {
+        async describeImageJson({ imageBase64 }) {
+            assert.ok(imageBase64.length > 0);
+            return {
+                is_product: true,
+                item_name: "Двухкамерный холодильник",
+                category: "Бытовая техника",
+                brand: "Indesit",
+                model: null,
+                attributes: ["белый", "двухкамерный"],
+                search_query: "холодильник Indesit",
+                visual_summary: "Белый двухкамерный холодильник в хорошем состоянии."
+            };
+        },
+        async generateJson({ system, user: prompt }) {
             if (prompt.includes("ложный отказ")) {
                 return {
                     status: "not_found",
                     answer: "Подтверждений не найдено.",
+                    missing_info: null,
+                    cited_message_ids: [101]
+                };
+            }
+            if (system.includes("Нэко-тян")) {
+                return {
+                    status: "answered",
+                    answer: "Мурр~ Вот что я нашла, ня: [ID: 101] Холодильник Indesit за 15000 руб.!",
                     missing_info: null,
                     cited_message_ids: [101]
                 };
@@ -399,9 +420,19 @@ test("RAG endpoints, очередь с WebSocket-прогрессом, прав�
         json: { question: "Какие холодильники продают?" }
     })).json();
     assert.equal(askAnswered.status, "answered");
+    assert.equal(askAnswered.meta.persona, "standard");
     assert.equal(askAnswered.sources.length, 1);
     assert.equal(askAnswered.sources[0].messageId, 101);
     assert.ok(askAnswered.sources[0].fullText.includes("Indesit"));
+
+    const askNeko = await (await req("/rag/ask", {
+        token: user,
+        method: "POST",
+        json: { question: "Какие холодильники продают?", persona: "neko" }
+    })).json();
+    assert.equal(askNeko.meta.persona, "neko");
+    assert.ok(askNeko.answer.includes("Мурр"));
+    assert.equal(askNeko.sources[0].messageId, 101);
 
     const askPartial = await (await req("/rag/ask", {
         token: user,
@@ -427,6 +458,26 @@ test("RAG endpoints, очередь с WebSocket-прогрессом, прав�
     })).json();
     assert.equal(askNotFound.status, "not_found");
     assert.equal(askNotFound.sources.length, 0);
+
+    // Поиск по фото (JPEG magic bytes): 401 гостю, 422 на битый файл, 200 USER/ADMIN с vision + sources
+    const tinyJpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]).toString("base64");
+    assert.equal((await req("/rag/search-by-image", { token: null, method: "POST", json: { imageBase64: tinyJpeg, mimeType: "image/jpeg" } })).status, 401);
+    assert.equal((await req("/rag/search-by-image", { token: user, method: "POST", json: { imageBase64: Buffer.from("not-an-image").toString("base64"), mimeType: "image/jpeg" } })).status, 422);
+
+    const byImageRes = await req("/rag/search-by-image", {
+        token: user,
+        method: "POST",
+        json: { imageBase64: `data:image/jpeg;base64,${tinyJpeg}`, hint: "до 20000" }
+    });
+    assert.equal(byImageRes.status, 200);
+    const byImage = await byImageRes.json();
+    assert.equal(byImage.status, "answered");
+    assert.equal(byImage.vision.itemName, "Двухкамерный холодильник");
+    assert.equal(byImage.vision.brand, "Indesit");
+    assert.ok(byImage.retrievalQuery.includes("холодильник Indesit"));
+    assert.equal(byImage.sources.length, 1);
+    assert.equal(byImage.sources[0].messageId, 101);
+    assert.equal(typeof byImage.meta.visionLatencyMs, "number");
 
     // Сбой при переиндексации не удаляет живой alias test_col и возвращает 503 на /ask
     failEmbed = true;

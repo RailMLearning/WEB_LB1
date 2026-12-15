@@ -28,9 +28,11 @@ function modelPresent(installedModels, targetModel) {
 export function createRagProviders({
     embedProvider = process.env.RAG_EMBED_PROVIDER || "ollama",
     llmProvider = process.env.RAG_LLM_PROVIDER || "ollama",
+    visionProvider = process.env.RAG_VISION_PROVIDER || process.env.RAG_LLM_PROVIDER || "ollama",
     ollamaUrl = process.env.OLLAMA_URL || "http://127.0.0.1:11434",
     embedModel = process.env.RAG_EMBED_MODEL || "bge-m3",
     llmModel = process.env.RAG_LLM_MODEL || "qwen2.5:7b",
+    visionModel = process.env.RAG_VISION_MODEL || "qwen2.5vl:3b",
     openaiBaseUrl = process.env.OPENAI_BASE_URL || "https://api.openai.com/v1",
     openaiApiKey = process.env.OPENAI_API_KEY || ""
 } = {}) {
@@ -152,42 +154,97 @@ export function createRagProviders({
         return extractJsonObject(data?.message?.content);
     }
 
+    async function describeImageJson({ system, user, imageBase64, mimeType = "image/jpeg" }, { signal } = {}) {
+        if (visionProvider === "openai") {
+            if (!openaiApiKey) {
+                const err = new Error("Не задан OPENAI_API_KEY для распознавания изображений.");
+                err.status = 503;
+                throw err;
+            }
+            const data = await postJson(
+                `${cleanOpenAi}/chat/completions`,
+                {
+                    model: visionModel,
+                    temperature: 0.1,
+                    response_format: { type: "json_object" },
+                    messages: [
+                        { role: "system", content: system },
+                        {
+                            role: "user",
+                            content: [
+                                { type: "text", text: user },
+                                { type: "image_url", image_url: { url: `data:${mimeType};base64,${imageBase64}` } }
+                            ]
+                        }
+                    ]
+                },
+                { headers: { Authorization: `Bearer ${openaiApiKey}` }, signal, timeoutMs: 120_000 }
+            );
+            return extractJsonObject(data?.choices?.[0]?.message?.content);
+        }
+
+        const data = await postJson(
+            `${cleanOllama}/api/chat`,
+            {
+                model: visionModel,
+                stream: false,
+                format: "json",
+                keep_alive: "45s",
+                options: { temperature: 0.1, num_ctx: 4096 },
+                messages: [
+                    { role: "system", content: system },
+                    { role: "user", content: user, images: [imageBase64] }
+                ]
+            },
+            { signal, timeoutMs: 120_000 }
+        );
+        return extractJsonObject(data?.message?.content);
+    }
+
     async function health() {
-        if (embedProvider !== "ollama" && llmProvider !== "ollama") {
+        if (embedProvider !== "ollama" && llmProvider !== "ollama" && visionProvider !== "ollama") {
             return {
                 ok: Boolean(openaiApiKey),
                 provider: "openai",
-                models: [embedModel, llmModel],
+                models: [embedModel, llmModel, visionModel],
                 embedReady: Boolean(openaiApiKey),
-                llmReady: Boolean(openaiApiKey)
+                llmReady: Boolean(openaiApiKey),
+                visionReady: Boolean(openaiApiKey),
+                visionModel
             };
         }
         try {
             const response = await fetch(`${cleanOllama}/api/tags`, { signal: AbortSignal.timeout(4000) });
-            if (!response.ok) return { ok: false, provider: "ollama", error: `HTTP ${response.status}`, embedReady: false, llmReady: false };
+            if (!response.ok) return { ok: false, provider: "ollama", error: `HTTP ${response.status}`, embedReady: false, llmReady: false, visionReady: false, visionModel };
             const data = await response.json();
             const models = (data?.models || []).map(item => item.name);
             const embedReady = embedProvider !== "ollama" || modelPresent(models, embedModel);
             const llmReady = llmProvider !== "ollama" || modelPresent(models, llmModel);
+            const visionReady = visionProvider !== "ollama" || modelPresent(models, visionModel);
             return {
                 ok: embedReady && llmReady,
                 provider: "ollama",
                 models,
                 embedReady,
-                llmReady
+                llmReady,
+                visionReady,
+                visionModel
             };
         } catch (error) {
-            return { ok: false, provider: "ollama", error: error.message, embedReady: false, llmReady: false };
+            return { ok: false, provider: "ollama", error: error.message, embedReady: false, llmReady: false, visionReady: false, visionModel };
         }
     }
 
     return {
         embedProvider,
         llmProvider,
+        visionProvider,
         embedModel,
         llmModel,
+        visionModel,
         embed,
         generateJson,
+        describeImageJson,
         health
     };
 }

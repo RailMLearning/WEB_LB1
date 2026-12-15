@@ -113,6 +113,8 @@ async function signOut() {
                 </NuxtLink>
                 <template v-if="auth.isAuthenticated && realtimeEnabled">
                     <NuxtLink to="/rag"><AppIcon name="search" /> Поиск по барахолке</NuxtLink>
+                    <NuxtLink to="/visual-search"><AppIcon name="camera" /> Поиск по фото</NuxtLink>
+                    <NuxtLink to="/neko"><AppIcon name="cat" /> Нэко-поиск</NuxtLink>
                 </template>
                 <template v-if="auth.isAdmin && realtimeEnabled">
                     <NuxtLink to="/audit"><AppIcon name="history" /> Журнал действий</NuxtLink>

@@ -9,6 +9,7 @@ import { attachWebSocket } from "./websocket.js";
 
 const maxRagUploadBytes = 50 * 1024 * 1024;
 const maxAskBytes = 64 * 1024;
+const maxVisionBodyBytes = 12 * 1024 * 1024;
 
 class HttpError extends Error {
     constructor(status, message) {
@@ -245,6 +246,26 @@ export async function createRealtimeServer({
             });
             const result = await ragService.ask(body?.question, {
                 topK: body?.topK,
+                persona: body?.persona,
+                signal: abortController.signal
+            });
+            return json(response, 200, result);
+        }
+        if (pathname === "/api/realtime/rag/search-by-image" && request.method === "POST") {
+            await authenticated(authorization);
+            const body = await readJsonBody(request, maxVisionBodyBytes);
+            const abortController = new AbortController();
+            const onAbort = () => abortController.abort(new Error("Клиент закрыл соединение."));
+            request.once("aborted", onAbort);
+            response.once("close", () => {
+                if (!response.writableFinished) onAbort();
+            });
+            const result = await ragService.searchByImage({
+                imageBase64: body?.imageBase64,
+                mimeType: body?.mimeType,
+                hint: body?.hint,
+                topK: body?.topK,
+                persona: body?.persona,
                 signal: abortController.signal
             });
             return json(response, 200, result);

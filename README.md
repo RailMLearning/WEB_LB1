@@ -8,9 +8,13 @@
 
 ## Визуальный обзор
 
-| Реестр студентов (ЛР №5–6) | Семантический поиск по барахолке (ЛР №7) |
-| --- | --- |
-| ![Реестр студентов](docs/screenshots/students-desktop.png) | ![RAG-поиск](docs/screenshots/lab7-rag.png) |
+| Реестр студентов (ЛР №5–6) | Семантический поиск по барахолке (ЛР №7) | Нэко-поиск (ЛР №7, персонаж с аватаром) |
+| --- | --- | --- |
+| ![Реестр студентов](docs/screenshots/students-desktop.png) | ![RAG-поиск](docs/screenshots/lab7-rag.png) | ![Нэко-поиск](docs/screenshots/lab7-neko.png) |
+
+Дополнительно в ЛР №7 добавлены:
+- `/visual-search` — поиск товара по загруженному/вставленному фото (`POST /api/realtime/rag/search-by-image` через локальную VLM `qwen2.5vl:3b` → `bge-m3` → Qdrant → `qwen2.5:7b` с переключением стиля «Обычный» / «Нэко-тян»);
+- `/neko` — версия RAG-ассистента с аниме кошкодевочкой и её аватаром (`frontend/public/neko-avatar.jpg`) при полном сохранении цитат, ID и сверки цен (`meta.verification`).
 
 ```bash
 npm run setup

@@ -37,6 +37,7 @@ if (existsSync(target)) {
         "RAG_LLM_PROVIDER=ollama",
         "RAG_EMBED_MODEL=bge-m3",
         "RAG_LLM_MODEL=qwen2.5:7b",
+        "RAG_VISION_MODEL=qwen2.5vl:3b",
         "RAG_EXPORT_PATH=./rag-data/vyazma_baraholka.json"
     ];
     writeFileSync(target, lines.join("\n") + "\n", { flag: "wx", mode: 0o600 });

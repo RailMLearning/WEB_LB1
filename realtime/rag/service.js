@@ -7,6 +7,108 @@ import { createRagProviders } from "./providers.js";
 import { createQdrantClient } from "./qdrant.js";
 import { createRagQueue } from "./queue.js";
 
+const VISION_SYSTEM_PROMPT = `Ты — визуальный анализатор товаров для поиска объявлений в Telegram-чате «ВЯЗЬМА БАРАХОЛКА».
+Определи главный предмет продажи или аренды на фотографии и верни строго один JSON-объект на русском языке.
+
+Правила:
+1. "is_product": true, если на изображении распознаётся конкретный товар, техника, транспорт, предмет или объект недвижимости для поиска объявлений; иначе false.
+2. "item_name": краткое точное русское название товара (2–5 слов, например: «Двухкамерный холодильник», «Смартфон Apple iPhone», «Легковой автомобиль седан»).
+3. "category": одна категория из списка: «Бытовая техника», «Электроника», «Авто и транспорт», «Одежда и обувь», «Мебель и дом», «Недвижимость», «Инструменты и спорт», «Другое».
+4. "brand": бренд товара, если он надёжно различим (или null, если не виден — не угадывай!).
+5. "model": точная модель, если она надёжно читается (или null).
+6. "attributes": массив из 2–5 коротких характеристик (цвет, форм-фактор, состояние, материал).
+7. "search_query": 2–5 ключевых слов на русском (и, если полезно, общеизвестный синоним бренда вроде «айфон iphone») для семантического поиска по объявлениям, БЕЗ вводных слов вроде «фото», «на картинке», «продаётся».
+8. "visual_summary": 1–2 лаконичных предложения о том, что изображено на фото.
+
+Верни строго один JSON-объект вида:
+{
+  "is_product": true,
+  "item_name": "...",
+  "category": "...",
+  "brand": null,
+  "model": null,
+  "attributes": ["...", "..."],
+  "search_query": "...",
+  "visual_summary": "..."
+}`;
+
+const NEKO_SYSTEM_PROMPT = `Ты — дружелюбная и милая аниме кошкодевочка-ассистент Нэко-тян, которая помогает искать объявления в Telegram-чате «ВЯЗЬМА БАРАХОЛКА».
+Отвечай строго на русском языке, в тёплой кошачьей манере (добавь пару мягких «ня~» или «мурр» в начале и конце ответа), но ТОЛЬКО на основе переданных блоков <ad ...>.
+Категорически запрещено выдумывать факты, цены, подарки, контакты, характеристики или адреса!
+
+Критически важные правила точности:
+1. Если найдено одно или несколько подходящих объявлений, оформляй список фактов чётко — КАЖДЫЙ подходящий товар описывай отдельным пунктом, начиная с [ID: ...] (например: «• [ID: 16] Айфон Х 256 ГБ — 12 000 ₽...»). Не пропускай подходящие <ad> из списка!
+2. Внутри пункта бери цену, комплектацию, подарки, состояние и контакты ТОЛЬКО из этого же блока <ad id="...">. Если в данном <ad> цена не указана — прямо напиши «цена не указана». Никогда не переноси цену или подарки с другого <ad>!
+3. Строго различай покупку/выкуп и продажу, и игнорируй нерелевантные блоки <ad>.
+4. Если запрошенный параметр отсутствует в объявлении, чётко укажи это (например: «VIN-номер и количество владельцев по ПТС не указаны, ня~»).
+
+Поля JSON заполняй СТРОГО в указанном порядке:
+1. "answer": милый, но абсолютно точный по фактам ответ от лица Нэко-тян (обязательно с пунктами [ID: ...] и всеми найденными ценами/характеристиками; при not_found мягко извинись от лица Нэко-тян, не перечисляя посторонние товары).
+2. "cited_message_ids": массив ID (чисел или строк) ТОЛЬКО тех <ad>, на которые реально опирается "answer". При not_found верни [].
+3. "missing_info": одна строка или null (НЕ массив). Заполняй ТОЛЬКО если пользователь прямо запросил конкретный параметр, а его нет в найденных <ad>.
+4. "status": "not_found" | "partial" | "answered".
+
+Верни строго один JSON-объект вида:
+{
+  "answer": "Мурр~ Вот что я нашла в «ВЯЗЬМА БАРАХОЛКА», ня!\n• [ID: 123] ...\nМожешь сверить цены и контакты в карточках ниже, мурр~",
+  "cited_message_ids": [123],
+  "missing_info": null,
+  "status": "answered"
+}
+Обязательно начни "answer" с тёплого кошачьего приветствия («Мурр~», «Ня~») и заверши милой репликой кошкодевочки, сохраняя при этом все цифры и цены строго по <ad>!`;
+
+const ALLOWED_IMAGE_MIMES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+const MAX_IMAGE_BYTES = 8 * 1024 * 1024;
+
+function validateImageInput(rawBase64, rawMimeType) {
+    if (typeof rawBase64 !== "string" || !rawBase64.trim()) {
+        const error = new Error("Загрузите изображение товара.");
+        error.status = 422;
+        throw error;
+    }
+
+    let cleaned = rawBase64.trim();
+    let mimeType = typeof rawMimeType === "string" ? rawMimeType.trim().toLowerCase() : "";
+    const dataUrlMatch = cleaned.match(/^data:([^;]+);base64,([\s\S]+)$/i);
+    if (dataUrlMatch) {
+        if (!mimeType) mimeType = dataUrlMatch[1].trim().toLowerCase();
+        cleaned = dataUrlMatch[2];
+    }
+    cleaned = cleaned.replace(/\s+/g, "");
+    if (!mimeType) mimeType = "image/jpeg";
+
+    if (!ALLOWED_IMAGE_MIMES.has(mimeType)) {
+        const error = new Error("Поддерживаются только изображения JPEG, PNG, WebP или GIF.");
+        error.status = 422;
+        throw error;
+    }
+
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(cleaned) || cleaned.length % 4 === 1) {
+        const error = new Error("Некорректное содержимое изображения (ожидается base64).");
+        error.status = 422;
+        throw error;
+    }
+
+    const buffer = Buffer.from(cleaned, "base64");
+    if (!buffer.length || buffer.length > MAX_IMAGE_BYTES) {
+        const error = new Error("Размер изображения должен быть больше 0 и не превышать 8 МиБ.");
+        error.status = 422;
+        throw error;
+    }
+
+    const isJpeg = buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+    const isPng = buffer.length >= 8 && buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47;
+    const isGif = buffer.length >= 6 && buffer.subarray(0, 4).toString("ascii") === "GIF8";
+    const isWebp = buffer.length >= 12 && buffer.subarray(0, 4).toString("ascii") === "RIFF" && buffer.subarray(8, 12).toString("ascii") === "WEBP";
+    if (!isJpeg && !isPng && !isGif && !isWebp) {
+        const error = new Error("Файл не является корректным изображением (JPEG, PNG, WebP или GIF).");
+        error.status = 422;
+        throw error;
+    }
+
+    return { imageBase64: cleaned, mimeType };
+}
+
 const SYSTEM_PROMPT = `Ты — точный ассистент по объявлениям из Telegram-чата «ВЯЗЬМА БАРАХОЛКА».
 Отвечай строго на русском языке и ТОЛЬКО на основе переданных блоков <ad ...>.
 Категорически запрещено выдумывать факты, цены, подарки, контакты, характеристики или адреса.
@@ -29,11 +131,12 @@ const SYSTEM_PROMPT = `Ты — точный ассистент по объяв�
 
 Верни строго один JSON-объект вида:
 {
-  "answer": "...",
+  "answer": "Мурр~ Вот что я нашла в «ВЯЗЬМА БАРАХОЛКА», ня!\n• [ID: 123] ...\nМожешь сверить цены и контакты в карточках ниже, мурр~",
   "cited_message_ids": [123],
   "missing_info": null,
   "status": "answered"
-}`;
+}
+Обязательно начни "answer" с тёплого кошачьего приветствия («Мурр~», «Ня~») и заверши милой репликой кошкодевочки, сохраняя при этом все цифры и цены строго по <ad>!`;
 
 const QUERY_STOPWORDS = new Set([
     "какие", "какой", "какая", "какое", "сколько", "есть", "ли", "или", "для", "при", "про", "это", "что", "где", "кто",
@@ -370,12 +473,14 @@ export async function createRagService({
                 llmProvider: providers.llmProvider,
                 embedModel: providers.embedModel,
                 llmModel: providers.llmModel,
+                visionModel: providers.visionModel || "qwen2.5vl:3b",
                 defaultExportAvailable: Boolean(defaultExportPath && existsSync(defaultExportPath))
             }
         };
     }
 
-    async function ask(question, { topK = maxContextChunks, signal } = {}) {
+    async function ask(question, { topK = maxContextChunks, retrievalQuery = null, persona = "standard", signal } = {}) {
+        const activePersona = persona === "neko" ? "neko" : "standard";
         const cleanQuestion = typeof question === "string" ? question.trim() : "";
         if (!cleanQuestion) {
             const error = new Error("Введите вопрос для поиска по объявлениям.");
@@ -393,10 +498,14 @@ export async function createRagService({
             throw error;
         }
 
+        const searchText = typeof retrievalQuery === "string" && retrievalQuery.trim()
+            ? retrievalQuery.trim().slice(0, 500)
+            : cleanQuestion;
+
         const startedAt = Date.now();
-        const [queryVector] = await providers.embed([cleanQuestion], { signal });
+        const [queryVector] = await providers.embed([searchText], { signal });
         const rawHits = await qdrant.search(queryVector, { limit: searchLimit, signal });
-        const { selected, candidates, bestDense } = rankAndSelectHits(rawHits, cleanQuestion, {
+        const { selected, candidates, bestDense } = rankAndSelectHits(rawHits, searchText, {
             minScore,
             maxContextChunks: Math.max(1, Math.min(8, Number(topK) || maxContextChunks))
         });
@@ -404,7 +513,9 @@ export async function createRagService({
         if (!selected.length) {
             return {
                 status: "not_found",
-                answer: "В проиндексированной переписке чата «ВЯЗЬМА БАРАХОЛКА» не найдено сообщений, подтверждающих ответ на этот вопрос.",
+                answer: activePersona === "neko"
+                    ? "Мурр… я внимательно проверила всю переписку «ВЯЗЬМА БАРАХОЛКА», но подходящих объявлений не нашлось, ня~ Попробуй переформулировать запрос!"
+                    : "В проиндексированной переписке чата «ВЯЗЬМА БАРАХОЛКА» не найдено сообщений, подтверждающих ответ на этот вопрос.",
                 missingInfo: null,
                 sources: [],
                 candidates,
@@ -414,6 +525,7 @@ export async function createRagService({
                     topScore: Number(bestDense.toFixed(4)),
                     embedModel: providers.embedModel,
                     llmModel: providers.llmModel,
+                    persona: activePersona,
                     latencyMs: Date.now() - startedAt
                 }
             };
@@ -459,7 +571,7 @@ export async function createRagService({
 
         const llmResponse = await providers.generateJson(
             {
-                system: SYSTEM_PROMPT,
+                system: activePersona === "neko" ? NEKO_SYSTEM_PROMPT : SYSTEM_PROMPT,
                 user: `Вопрос пользователя:\n${cleanQuestion}\n\nНайденные объявления и сообщения:\n\n${adBlocks.join("\n\n")}`
             },
             { signal }
@@ -520,6 +632,7 @@ export async function createRagService({
                 topScore: Number(bestDense.toFixed(4)),
                 embedModel: providers.embedModel,
                 llmModel: providers.llmModel,
+                persona: activePersona,
                 citationFallback,
                 verification,
                 latencyMs: Date.now() - startedAt
@@ -527,5 +640,99 @@ export async function createRagService({
         };
     }
 
-    return { startIndex, getJob, status, ask };
+    async function searchByImage({ imageBase64, mimeType = "image/jpeg", hint = "", topK = maxContextChunks, persona = "standard", signal } = {}) {
+        const activePersona = persona === "neko" ? "neko" : "standard";
+        if (!manifest) {
+            const error = new Error("Векторный индекс ещё не построен. Запустите индексацию переписки.");
+            error.status = 409;
+            throw error;
+        }
+        const cleanHint = typeof hint === "string" ? hint.trim() : "";
+        if (cleanHint.length > 400) {
+            const error = new Error("Уточнение не должно превышать 400 символов.");
+            error.status = 422;
+            throw error;
+        }
+        const validated = validateImageInput(imageBase64, mimeType);
+        if (typeof providers.describeImageJson !== "function") {
+            const error = new Error("Визуальная модель не настроена на сервере.");
+            error.status = 503;
+            throw error;
+        }
+
+        const startedAt = Date.now();
+        const visionRaw = await providers.describeImageJson(
+            {
+                system: VISION_SYSTEM_PROMPT,
+                user: cleanHint
+                    ? `Проанализируй это изображение для поиска товара в чате «ВЯЗЬМА БАРАХОЛКА». Дополнительное уточнение пользователя: ${cleanHint}`
+                    : "Проанализируй это изображение для поиска товара в чате «ВЯЗЬМА БАРАХОЛКА».",
+                imageBase64: validated.imageBase64,
+                mimeType: validated.mimeType
+            },
+            { signal }
+        );
+        const visionLatencyMs = Date.now() - startedAt;
+
+        const cleanStr = v => (typeof v === "string" && v.trim() && !/^(null|none|нет|-)$/i.test(v.trim()) ? v.trim() : null);
+        const vision = {
+            isProduct: visionRaw?.is_product !== false,
+            itemName: cleanStr(visionRaw?.item_name) || "",
+            category: cleanStr(visionRaw?.category) || "Другое",
+            brand: cleanStr(visionRaw?.brand),
+            model: cleanStr(visionRaw?.model),
+            attributes: Array.isArray(visionRaw?.attributes)
+                ? visionRaw.attributes.map(a => String(a ?? "").trim()).filter(Boolean).slice(0, 6)
+                : [],
+            searchQuery: cleanStr(visionRaw?.search_query) || "",
+            visualSummary: cleanStr(visionRaw?.visual_summary) || ""
+        };
+
+        const baseSearch = vision.searchQuery || [vision.itemName, vision.brand, vision.model].filter(Boolean).join(" ");
+        if (!vision.isProduct && !baseSearch) {
+            return {
+                status: "not_found",
+                answer: activePersona === "neko"
+                    ? "Мурр… на этой картинке я не разглядела конкретный товар для барахолки, ня~ Попробуй другое фото!"
+                    : "На изображении не удалось распознать конкретный товар для поиска по объявлениям.",
+                missingInfo: null,
+                sources: [],
+                candidates: [],
+                question: "",
+                retrievalQuery: "",
+                vision,
+                meta: {
+                    retrievedChunks: 0,
+                    selectedChunks: 0,
+                    topScore: 0,
+                    embedModel: providers.embedModel,
+                    llmModel: providers.llmModel,
+                    visionModel: providers.visionModel || "qwen2.5vl:3b",
+                    persona: activePersona,
+                    visionLatencyMs,
+                    latencyMs: visionLatencyMs
+                }
+            };
+        }
+
+        const retrievalQuery = [baseSearch, cleanHint].filter(Boolean).join(" ").trim();
+        const brandModel = [vision.brand, vision.model].filter(Boolean).join(" ");
+        const generatedQuestion = `На фото изображён товар: ${vision.itemName || baseSearch}${brandModel ? ` (${brandModel})` : ""}. Какие такие же или похожие предложения есть в чате и по какой цене?${cleanHint ? ` Уточнение пользователя: ${cleanHint}` : ""}`;
+
+        const ragResult = await ask(generatedQuestion, { topK, retrievalQuery, persona: activePersona, signal });
+        return {
+            ...ragResult,
+            question: generatedQuestion,
+            retrievalQuery,
+            vision,
+            meta: {
+                ...ragResult.meta,
+                visionModel: providers.visionModel || "qwen2.5vl:3b",
+                visionLatencyMs,
+                totalLatencyMs: Date.now() - startedAt
+            }
+        };
+    }
+
+    return { startIndex, getJob, status, ask, searchByImage };
 }
