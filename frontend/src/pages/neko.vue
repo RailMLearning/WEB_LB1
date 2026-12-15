@@ -1,14 +1,17 @@
 <script setup>
 import { computed, onMounted, onUnmounted, reactive, ref } from "vue";
 import { useAuthStore } from "../stores/auth.js";
+import { useNekoVoice } from "../composables/useNekoVoice.js";
 import AppIcon from "../components/AppIcon.vue";
 import AppNotice from "../components/AppNotice.vue";
 import LoadingState from "../components/LoadingState.vue";
+import NekoVtuber from "../components/NekoVtuber.vue";
 import PageHeading from "../components/PageHeading.vue";
 
-definePageMeta({ requiresAuth: true, realtimeOnly: true, title: "Нэко-поиск (Кошко-девочка RAG)" });
+definePageMeta({ requiresAuth: true, realtimeOnly: true, title: "Нэко-поиск (VTuber Цундере RAG)" });
 
 const auth = useAuthStore();
+const voice = useNekoVoice();
 
 const statusData = ref(null);
 const statusLoading = ref(true);
@@ -33,9 +36,9 @@ const exampleQuestions = [
 ];
 
 const statusLabels = {
-    answered: "Нашлось, ня~",
-    partial: "Частично, мурр",
-    not_found: "Не нашла, ня…"
+    answered: "Н-нашлось! Не подумай ничего…",
+    partial: "Хмф, данных маловато!",
+    not_found: "Нет такого, бака!"
 };
 
 const controller = new AbortController();
@@ -45,6 +48,11 @@ const manifest = computed(() => statusData.value?.manifest || null);
 const indexReady = computed(() => Boolean(statusData.value?.ready && manifest.value));
 const models = computed(() => manifest.value || statusData.value?.config || {});
 const verification = computed(() => answerResult.value?.meta?.verification);
+const vtuberMood = computed(() => {
+    if (asking.value) return "thinking";
+    if (answerResult.value?.status) return answerResult.value.status;
+    return "idle";
+});
 
 function formatDate(iso) {
     if (!iso) return "—";
@@ -86,6 +94,24 @@ function cancelAsk() {
     askController?.abort();
 }
 
+function greetVoice() {
+    if (voice.speaking.value) {
+        voice.stop();
+        return;
+    }
+    void voice.speak("Х-хмф! Не думай, что я рада тебя видеть, бака! Я просто проверяю объявления в Вязьме, ня~ Ну, спрашивай уже быстрее!", { mood: "idle" });
+}
+
+function toggleAnswerVoice() {
+    if (voice.speaking.value) {
+        voice.stop();
+        return;
+    }
+    if (answerResult.value?.answer) {
+        void voice.speak(answerResult.value.answer, { mood: vtuberMood.value });
+    }
+}
+
 function handleTextareaKeydown(event) {
     if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
         event.preventDefault();
@@ -96,6 +122,7 @@ function handleTextareaKeydown(event) {
 async function askQuestion(preset) {
     const query = (typeof preset === "string" ? preset : question.value).trim();
     if (!query || asking.value || !indexReady.value) return;
+    voice.stop();
     question.value = query;
     answerResult.value = null;
     resetQuotes();
@@ -116,6 +143,9 @@ async function askQuestion(preset) {
             { question: query, result: data, topK: topK.value },
             ...history.value.filter(h => h.question !== query)
         ].slice(0, 5);
+        if (voice.autoSpeak.value && data?.answer) {
+            void voice.speak(data.answer, { mood: data.status || "answered" });
+        }
     } catch (error) {
         if (error?.name === "AbortError" && !controller.signal.aborted) {
             askError.value = "Запрос отменён пользователем.";
@@ -130,6 +160,7 @@ async function askQuestion(preset) {
 
 onMounted(() => void loadStatus());
 onUnmounted(() => {
+    voice.stop();
     controller.abort();
     askController?.abort();
 });
@@ -138,7 +169,7 @@ onUnmounted(() => {
 <template>
     <PageHeading
         title="Нэко-поиск по барахолке"
-        description="Аниме кошко-девочка Нэко-тян ищет объявления в «ВЯЗЬМА БАРАХОЛКА» с точными цитатами и сверкой цен."
+        description="Анимированная VTuber кошкодевочка-цундере с милой озвучкой и поиском объявлений по «ВЯЗЬМА БАРАХОЛКА»."
     >
         <span v-if="statusData" :class="['rag-badge', indexReady ? 'rag-badge-answered' : 'rag-badge-partial']">
             <AppIcon :name="indexReady ? 'check' : 'warning'" />
@@ -153,14 +184,30 @@ onUnmounted(() => {
 
     <div class="rag-layout">
         <section aria-label="Диалог с Нэко-тян">
-            <div class="neko-hero">
-                <img src="/neko-avatar.jpg" alt="Аватар Нэко-тян" class="neko-avatar" />
+            <div class="neko-hero neko-vtuber-hero">
+                <NekoVtuber
+                    :mood="vtuberMood"
+                    :mouth-level="voice.mouthLevel.value"
+                    :vowels="voice.vowels.value"
+                    :speaking="voice.speaking.value"
+                    :loading-audio="voice.loadingAudio.value"
+                />
                 <div class="neko-hero-copy">
-                    <h2>Мурр~ Я Нэко-тян, твоя помощница по барахолке!</h2>
+                    <h2>Х-хмф! Не думай, что я помогаю ради тебя, бака!</h2>
                     <p>
-                        Спроси о любом товаре или аренде — я найду нужные сообщения в Qdrant и честно перечислю цены,
-                        контакты и ID без единой выдумки, ня~
+                        Я просто случайно умею искать объявления в Qdrant и честно сверять цены с ID, понятно, ня?!
+                        Веди курсором по экрану и кликай по модели — я реагирую в реальном времени и озвучиваю ответы аниме-голосом!
                     </p>
+                    <div class="vtuber-controls">
+                        <button type="button" class="button button-secondary" :disabled="voice.loadingAudio.value" @click="greetVoice">
+                            <AppIcon :name="voice.speaking.value ? 'volumeOff' : 'volume'" />
+                            {{ voice.loadingAudio.value ? "Генерирую голос…" : voice.speaking.value ? "Замолчать" : "Поздороваться" }}
+                        </button>
+                        <label class="checkbox-field vtuber-autospeak">
+                            <input v-model="voice.autoSpeak.value" type="checkbox" />
+                            <span>Автоозвучка ответов</span>
+                        </label>
+                    </div>
                 </div>
             </div>
 
@@ -174,7 +221,7 @@ onUnmounted(() => {
                     v-model="question"
                     rows="4"
                     maxlength="1000"
-                    placeholder="Ня~ Что будем искать в «ВЯЗЬМА БАРАХОЛКА»?"
+                    placeholder="Ну и что тебе опять понадобилось в «ВЯЗЬМА БАРАХОЛКА», бака?.."
                     :disabled="asking"
                     @keydown="handleTextareaKeydown"
                 />
@@ -201,86 +248,94 @@ onUnmounted(() => {
                 <NuxtLink to="/rag" class="link-button">Поиск по барахолке</NuxtLink>.
             </AppNotice>
 
-            <LoadingState v-if="asking" label="Нэко-тян перебирает объявления в Qdrant и готовит ответ, ня…" />
+            <LoadingState v-if="asking" label="Хмф! Сейчас пороюсь в Qdrant, подожди секунду, ня…" />
             <AppNotice v-if="askError" kind="error">{{ askError }}</AppNotice>
 
-            <div v-if="answerResult && !asking" class="neko-reply">
-                <img src="/neko-avatar.jpg" alt="Нэко-тян отвечает" class="neko-avatar-sm" />
-                <div class="rag-answer">
-                    <div class="rag-answer-head">
-                        <h2>Ответ Нэко-тян</h2>
+            <div v-if="answerResult && !asking" class="rag-answer neko-answer-box">
+                <div class="rag-answer-head">
+                    <h2>Ответ Нэко-тян</h2>
+                    <div class="neko-answer-actions">
+                        <button
+                            type="button"
+                            class="button button-secondary neko-speak-btn"
+                            :disabled="voice.loadingAudio.value"
+                            @click="toggleAnswerVoice"
+                        >
+                            <AppIcon :name="voice.speaking.value ? 'volumeOff' : 'volume'" />
+                            {{ voice.loadingAudio.value ? "Генерирую голос…" : voice.speaking.value ? "Стоп" : "Озвучить" }}
+                        </button>
                         <span role="status" :class="['rag-badge', 'rag-badge-' + answerResult.status]">
                             {{ statusLabels[answerResult.status] || answerResult.status }}
                         </span>
                     </div>
-                    <p class="rag-answer-text">{{ answerResult.answer }}</p>
-                    <template v-if="verification && answerResult.status !== 'not_found'">
-                        <p v-if="verification.ok === true" class="rag-verified">
-                            <AppIcon name="verified" /> Числа и цены сверены с источниками
-                        </p>
-                        <AppNotice v-else-if="verification.ok === false" kind="warning">
-                            В источниках не найдены числа из ответа: {{ verification.ungroundedNumbers.join(', ') }}.
-                            Проверьте их в объявлениях.
-                        </AppNotice>
-                    </template>
-                    <AppNotice v-if="answerResult.missingInfo">
-                        <strong>Недостающие данные:</strong> {{ answerResult.missingInfo }}
-                    </AppNotice>
-                    <div class="rag-meta">
-                        <span>Просмотрено: {{ answerResult.meta?.retrievedChunks ?? 0 }}</span>
-                        <span>Использовано: {{ answerResult.meta?.selectedChunks ?? 0 }}</span>
-                        <span>Лучшая схожесть: {{ answerResult.meta?.topScore ?? 0 }}</span>
-                        <span>{{ answerResult.meta?.latencyMs ?? 0 }} мс</span>
-                    </div>
-
-                    <section v-if="answerResult.sources?.length" class="rag-sources">
-                        <h3>Подтверждающие сообщения ({{ answerResult.sources.length }})</h3>
-                        <article
-                            v-for="source in answerResult.sources"
-                            :key="source.messageId"
-                            class="rag-source-card"
-                        >
-                            <header class="rag-source-meta">
-                                <strong>{{ source.author }}</strong>
-                                <span>{{ formatDate(source.date) }}</span>
-                                <span class="rag-source-id">ID {{ source.messageId }}</span>
-                                <span class="rag-similarity">
-                                    <meter min="0" max="1" :value="source.score" aria-label="Схожесть" />
-                                    score {{ source.score }}
-                                </span>
-                            </header>
-                            <blockquote class="rag-source-quote">
-                                {{ expandedSources[source.messageId] && source.fullText ? source.fullText : source.quote }}
-                            </blockquote>
-                            <button
-                                v-if="source.fullText && source.fullText.length > source.quote.length"
-                                type="button"
-                                class="link-button rag-expand-button"
-                                :aria-expanded="!!expandedSources[source.messageId]"
-                                @click="toggleSource(source.messageId)"
-                            >
-                                {{ expandedSources[source.messageId] ? "Свернуть текст" : "Показать полностью" }}
-                            </button>
-                        </article>
-                    </section>
-
-                    <details v-if="answerResult.candidates?.length" class="rag-diagnostics">
-                        <summary>Диагностика поиска ({{ answerResult.candidates.length }})</summary>
-                        <ul class="rag-candidates-list">
-                            <li v-for="(cand, index) in answerResult.candidates" :key="`${cand.messageId}-${index}`">
-                                <div class="rag-candidate-data">
-                                    <span class="rag-source-id">ID {{ cand.messageId }}</span>
-                                    <span>dense {{ cand.denseScore }}</span>
-                                    <span>lex {{ cand.lexicalOverlap }}</span>
-                                    <strong :class="{ cited: cand.cited }">
-                                        {{ cand.cited ? "процитирован" : cand.selected ? "передан в LLM" : "отсеян" }}
-                                    </strong>
-                                </div>
-                                <p>{{ cand.preview }}</p>
-                            </li>
-                        </ul>
-                    </details>
                 </div>
+                <p class="rag-answer-text">{{ answerResult.answer }}</p>
+                <template v-if="verification && answerResult.status !== 'not_found'">
+                    <p v-if="verification.ok === true" class="rag-verified">
+                        <AppIcon name="verified" /> Числа и цены сверены с источниками
+                    </p>
+                    <AppNotice v-else-if="verification.ok === false" kind="warning">
+                        В источниках не найдены числа из ответа: {{ verification.ungroundedNumbers.join(', ') }}.
+                        Проверьте их в объявлениях.
+                    </AppNotice>
+                </template>
+                <AppNotice v-if="answerResult.missingInfo">
+                    <strong>Недостающие данные:</strong> {{ answerResult.missingInfo }}
+                </AppNotice>
+                <div class="rag-meta">
+                    <span>Просмотрено: {{ answerResult.meta?.retrievedChunks ?? 0 }}</span>
+                    <span>Использовано: {{ answerResult.meta?.selectedChunks ?? 0 }}</span>
+                    <span>Лучшая схожесть: {{ answerResult.meta?.topScore ?? 0 }}</span>
+                    <span>{{ answerResult.meta?.latencyMs ?? 0 }} мс</span>
+                </div>
+
+                <section v-if="answerResult.sources?.length" class="rag-sources">
+                    <h3>Подтверждающие сообщения ({{ answerResult.sources.length }})</h3>
+                    <article
+                        v-for="source in answerResult.sources"
+                        :key="source.messageId"
+                        class="rag-source-card"
+                    >
+                        <header class="rag-source-meta">
+                            <strong>{{ source.author }}</strong>
+                            <span>{{ formatDate(source.date) }}</span>
+                            <span class="rag-source-id">ID {{ source.messageId }}</span>
+                            <span class="rag-similarity">
+                                <meter min="0" max="1" :value="source.score" aria-label="Схожесть" />
+                                score {{ source.score }}
+                            </span>
+                        </header>
+                        <blockquote class="rag-source-quote">
+                            {{ expandedSources[source.messageId] && source.fullText ? source.fullText : source.quote }}
+                        </blockquote>
+                        <button
+                            v-if="source.fullText && source.fullText.length > source.quote.length"
+                            type="button"
+                            class="link-button rag-expand-button"
+                            :aria-expanded="!!expandedSources[source.messageId]"
+                            @click="toggleSource(source.messageId)"
+                        >
+                            {{ expandedSources[source.messageId] ? "Свернуть текст" : "Показать полностью" }}
+                        </button>
+                    </article>
+                </section>
+
+                <details v-if="answerResult.candidates?.length" class="rag-diagnostics">
+                    <summary>Диагностика поиска ({{ answerResult.candidates.length }})</summary>
+                    <ul class="rag-candidates-list">
+                        <li v-for="(cand, index) in answerResult.candidates" :key="`${cand.messageId}-${index}`">
+                            <div class="rag-candidate-data">
+                                <span class="rag-source-id">ID {{ cand.messageId }}</span>
+                                <span>dense {{ cand.denseScore }}</span>
+                                <span>lex {{ cand.lexicalOverlap }}</span>
+                                <strong :class="{ cited: cand.cited }">
+                                    {{ cand.cited ? "процитирован" : cand.selected ? "передан в LLM" : "отсеян" }}
+                                </strong>
+                            </div>
+                            <p>{{ cand.preview }}</p>
+                        </li>
+                    </ul>
+                </details>
             </div>
 
             <details v-if="history.length > 1" class="rag-history">
@@ -314,10 +369,10 @@ onUnmounted(() => {
         <aside class="rag-index" aria-label="Профиль Нэко-тян и модели">
             <section class="rag-summary">
                 <div class="neko-card-side">
-                    <img src="/neko-avatar.jpg" alt="Нэко-тян" class="neko-avatar-sm" />
+                    <img src="/neko-avatar.jpg" alt="Аватар Нэко-тян" class="neko-side-thumb" width="56" height="56" />
                     <div>
                         <strong>Нэко-тян</strong>
-                        <span>Режим ассистента: аниме-помощница</span>
+                        <span>Live2D Cubism · Hu Tao RVC</span>
                     </div>
                 </div>
                 <LoadingState v-if="statusLoading && !statusData" label="Проверяем состояние RAG-индекса…" />
@@ -330,7 +385,7 @@ onUnmounted(() => {
                     </div>
                     <div><dt>Эмбеддинги</dt><dd>{{ models.embedModel }}</dd></div>
                     <div><dt>Языковая модель</dt><dd>{{ models.llmModel }}</dd></div>
-                    <div><dt>Стиль ответа</dt><dd>neko</dd></div>
+                    <div><dt>Озвучка</dt><dd>{{ voice.voiceEngine.value === "browser" ? "Web Speech" : "Silero + Hu Tao RVC" }}</dd></div>
                 </dl>
             </section>
 

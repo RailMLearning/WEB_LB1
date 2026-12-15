@@ -8,13 +8,13 @@
 
 ## Визуальный обзор
 
-| Реестр студентов (ЛР №5–6) | Семантический поиск по барахолке (ЛР №7) | Нэко-поиск (ЛР №7, персонаж с аватаром) |
-| --- | --- | --- |
-| ![Реестр студентов](docs/screenshots/students-desktop.png) | ![RAG-поиск](docs/screenshots/lab7-rag.png) | ![Нэко-поиск](docs/screenshots/lab7-neko.png) |
+| Реестр студентов (ЛР №5–6) | Семантический поиск по барахолке (ЛР №7) | Поиск по фото (ЛР №7, `qwen2.5vl:3b`) | Live2D Нэко-VTuber (ЛР №7) |
+| --- | --- | --- | --- |
+| ![Реестр студентов](docs/screenshots/students-desktop.png) | ![RAG-поиск](docs/screenshots/lab7-rag.png) | ![Поиск по фото](docs/screenshots/lab7-visual-search.png) | ![Нэко-поиск](docs/screenshots/lab7-neko.png) |
 
 Дополнительно в ЛР №7 добавлены:
 - `/visual-search` — поиск товара по загруженному/вставленному фото (`POST /api/realtime/rag/search-by-image` через локальную VLM `qwen2.5vl:3b` → `bge-m3` → Qdrant → `qwen2.5:7b` с переключением стиля «Обычный» / «Нэко-тян»);
-- `/neko` — версия RAG-ассистента с аниме кошкодевочкой и её аватаром (`frontend/public/neko-avatar.jpg`) при полном сохранении цитат, ID и сверки цен (`meta.verification`).
+- `/neko` — интерактивный **Live2D Cubism 4 VTuber** (`pixi.js` + `pixi-live2d-display-lipsyncpatch`, модель `Mao` с физикой волос, отслеживанием взгляда за курсором, 8 эмоциями, реакциями на клик и 5-гласным Web Audio lip-sync) и русской аниме-озвучкой через локальный нейросетевой конвейер **Silero v4 (`baya`) → Hu Tao RVC v2** (`tools/anime-tts-server.py`, `POST /api/realtime/rag/tts`) при полном сохранении цитат, ID и сверки цен (`meta.verification`).
 
 ```bash
 npm run setup

@@ -5,11 +5,13 @@ import { CsvError, maxCsvBytes, parseCsv, writeCsv } from "./csv.js";
 import { createImports } from "./imports.js";
 import { openJournal } from "./journal.js";
 import { createRagService } from "./rag/service.js";
+import { synthesizeCuteVoice } from "./rag/tts.js";
 import { attachWebSocket } from "./websocket.js";
 
 const maxRagUploadBytes = 50 * 1024 * 1024;
 const maxAskBytes = 64 * 1024;
 const maxVisionBodyBytes = 12 * 1024 * 1024;
+const maxTtsBytes = 16 * 1024;
 
 class HttpError extends Error {
     constructor(status, message) {
@@ -250,6 +252,40 @@ export async function createRealtimeServer({
                 signal: abortController.signal
             });
             return json(response, 200, result);
+        }
+        if (pathname === "/api/realtime/rag/tts" && request.method === "POST") {
+            await authenticated(authorization);
+            const body = await readJsonBody(request, maxTtsBytes);
+            const rawText = typeof body?.text === "string" ? body.text.trim() : "";
+            if (!rawText) {
+                throw new HttpError(422, "Передайте текст для озвучки.");
+            }
+            const abortController = new AbortController();
+            const onAbort = () => abortController.abort(new Error("Клиент закрыл соединение."));
+            request.once("aborted", onAbort);
+            response.once("close", () => {
+                if (!response.writableFinished) onAbort();
+            });
+            const { audio, contentType, spokenText, engine } = await synthesizeCuteVoice(rawText, {
+                mood: typeof body?.mood === "string" ? body.mood : "idle",
+                signal: abortController.signal
+            });
+            const reqUrl = new URL(request.url || "/", "http://localhost");
+            if (reqUrl.searchParams.get("format") === "json") {
+                return json(response, 200, {
+                    audioBase64: audio.toString("base64"),
+                    contentType,
+                    spokenText,
+                    engine: engine || "silero-rvc-hutao"
+                });
+            }
+            response.writeHead(200, {
+                "Content-Type": contentType,
+                "Content-Length": audio.length,
+                "X-TTS-Engine": engine || "silero-rvc-hutao",
+                "Cache-Control": "no-store"
+            });
+            return response.end(audio);
         }
         if (pathname === "/api/realtime/rag/search-by-image" && request.method === "POST") {
             await authenticated(authorization);

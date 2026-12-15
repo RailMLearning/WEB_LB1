@@ -1,15 +1,18 @@
 <script setup>
 import { computed, onMounted, onUnmounted, reactive, ref } from "vue";
 import { useAuthStore } from "../stores/auth.js";
+import { useNekoVoice } from "../composables/useNekoVoice.js";
 import AppIcon from "../components/AppIcon.vue";
 import AppNotice from "../components/AppNotice.vue";
 import LoadingState from "../components/LoadingState.vue";
+import NekoVtuber from "../components/NekoVtuber.vue";
 import PageHeading from "../components/PageHeading.vue";
 
 definePageMeta({ requiresAuth: true, realtimeOnly: true, title: "Поиск товара по фото" });
 
 const auth = useAuthStore();
 const route = useRoute();
+const voice = useNekoVoice();
 
 const statusData = ref(null);
 const statusLoading = ref(true);
@@ -239,6 +242,9 @@ async function runVisualSearch() {
         });
         result.value = data;
         editableQuery.value = data.retrievalQuery || data.vision?.searchQuery || "";
+        if (data?.meta?.persona === "neko" && data?.answer) {
+            void voice.speak(data.answer, { mood: data.status || "answered" });
+        }
     } catch (error) {
         if (error?.name === "AbortError" && !controller.signal.aborted) {
             searchError.value = "Поиск по фото отменён.";
@@ -277,6 +283,9 @@ async function refineByText() {
                 visionLatencyMs: prevVisionMs
             }
         };
+        if (data?.meta?.persona === "neko" && data?.answer) {
+            void voice.speak(data.answer, { mood: data.status || "answered" });
+        }
     } catch (error) {
         if (error?.name === "AbortError" && !controller.signal.aborted) {
             searchError.value = "Поиск отменён.";
@@ -296,6 +305,7 @@ onMounted(() => {
 
 onUnmounted(() => {
     window.removeEventListener("paste", onPaste);
+    voice.stop();
     controller.abort();
     searchController?.abort();
 });
@@ -464,13 +474,33 @@ onUnmounted(() => {
             </section>
 
             <div v-if="result && !searching" :class="{ 'neko-reply': result.meta?.persona === 'neko' }">
-                <img v-if="result.meta?.persona === 'neko'" src="/neko-avatar.jpg" alt="Нэко-тян" class="neko-avatar-sm" />
+                <NekoVtuber
+                    v-if="result.meta?.persona === 'neko'"
+                    :mood="result.status"
+                    :mouth-level="voice.mouthLevel.value"
+                    :vowels="voice.vowels.value"
+                    :speaking="voice.speaking.value"
+                    :loading-audio="voice.loadingAudio.value"
+                    compact
+                />
                 <div class="rag-answer">
                 <div class="rag-answer-head">
                     <h2>{{ result.meta?.persona === 'neko' ? 'Ответ Нэко-тян' : 'Найденные объявления' }}</h2>
-                    <span role="status" :class="['rag-badge', 'rag-badge-' + result.status]">
-                        {{ statusLabels[result.status] || result.status }}
-                    </span>
+                    <div class="neko-answer-actions">
+                        <button
+                            v-if="result.meta?.persona === 'neko'"
+                            type="button"
+                            class="button button-secondary neko-speak-btn"
+                            :disabled="voice.loadingAudio.value"
+                            @click="voice.speaking.value ? voice.stop() : voice.speak(result.answer, { mood: result.status || 'answered' })"
+                        >
+                            <AppIcon :name="voice.speaking.value ? 'volumeOff' : 'volume'" />
+                            {{ voice.loadingAudio.value ? "Генерирую…" : voice.speaking.value ? "Стоп" : "Озвучить" }}
+                        </button>
+                        <span role="status" :class="['rag-badge', 'rag-badge-' + result.status]">
+                            {{ statusLabels[result.status] || result.status }}
+                        </span>
+                    </div>
                 </div>
                 <p class="rag-answer-text">{{ result.answer }}</p>
 

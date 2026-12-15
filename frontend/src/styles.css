@@ -842,6 +842,115 @@ progress::-moz-progress-bar, meter::-moz-meter-bar { background: var(--green); }
     outline-offset: 2px;
 }
 
+/* Interactive Live2D Cubism VTuber stage */
+.neko-vtuber-hero {
+    grid-template-columns: 280px minmax(0, 1fr);
+    gap: 24px;
+    padding: 22px 24px;
+}
+.vtuber-stage {
+    position: relative;
+    width: 280px;
+    display: grid;
+    justify-items: center;
+    gap: 10px;
+    user-select: none;
+}
+.vtuber-stage.compact { width: 108px; gap: 0; }
+.vtuber-canvas {
+    position: relative;
+    width: 100%;
+    height: 340px;
+    border-radius: 16px;
+    border: 1px solid var(--line-strong);
+    background: radial-gradient(circle at 50% 24%, #ffffff 0%, #f1f6ec 65%, #e2ecdf 100%);
+    overflow: hidden;
+    cursor: pointer;
+    transition: border-color .2s;
+}
+.vtuber-stage.compact .vtuber-canvas {
+    width: 108px;
+    height: 128px;
+    border-radius: 14px;
+    border: 1px solid var(--lime);
+    cursor: default;
+}
+.neko-side-thumb {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    object-fit: cover;
+    object-position: 50% 18%;
+    border: 2px solid var(--lime);
+    flex: none;
+}
+.vtuber-stage.tsundere .vtuber-canvas { border-color: #e45d7b; }
+.vtuber-stage.speaking .vtuber-canvas { border-color: var(--green); }
+.vtuber-webgl { display: block; width: 100%; height: 100%; }
+.vtuber-fallback-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 18%;
+}
+.vtuber-loading-label {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font: 500 12px/1 var(--font-mono);
+    color: var(--muted);
+}
+.vtuber-hud {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 100%;
+    padding: 6px 11px;
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+}
+.vtuber-mood {
+    font-size: 12px;
+    font-weight: 560;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.vtuber-mood.active { color: var(--green); }
+.vtuber-bars {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    height: 16px;
+    flex: none;
+}
+.vtuber-bars span {
+    width: 3px;
+    height: 16px;
+    border-radius: 2px;
+    background: var(--green);
+    transform-origin: center bottom;
+    transition: transform .06s linear;
+}
+.vtuber-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 18px;
+    margin-top: 16px;
+}
+.vtuber-controls .button { min-height: 38px; padding: 7px 14px; font-size: 13px; }
+.vtuber-autospeak { font-size: 13px; color: var(--muted); }
+.neko-answer-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.neko-speak-btn { min-height: 36px; padding: 6px 12px; font-size: 13px; }
+.neko-card-side .vtuber-stage.compact { width: 68px; }
+
 /* Reflow navigation first, then the two-column work areas. */
 @media (max-width: 1199px) {
     :root { --gutter: 26px; }
@@ -973,6 +1082,12 @@ progress::-moz-progress-bar, meter::-moz-meter-bar { background: var(--green); }
     .vision-refine-row { grid-template-columns: minmax(0, 1fr); }
     .vision-refine-row .button { width: 100%; }
     .neko-hero { grid-template-columns: minmax(0, 1fr); justify-items: start; padding: 18px; }
+    .neko-vtuber-hero { justify-items: center; text-align: center; }
+    .neko-vtuber-hero .vtuber-controls { justify-content: center; }
+    .vtuber-stage { width: 240px; }
+    .vtuber-canvas { height: 290px; }
+    .vtuber-stage.compact { width: 96px; }
+    .vtuber-stage.compact .vtuber-canvas { width: 96px; height: 112px; }
     .neko-avatar { width: 78px; height: 78px; }
     .neko-reply { grid-template-columns: minmax(0, 1fr); }
     .neko-persona-switch { width: 100%; }

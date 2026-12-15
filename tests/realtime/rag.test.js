@@ -11,6 +11,7 @@ import { openJournal } from "../../realtime/journal.js";
 import { cleanTelegramExport, extractMessageText } from "../../realtime/rag/cleaner.js";
 import { chunkMessages } from "../../realtime/rag/chunker.js";
 import { createRagService } from "../../realtime/rag/service.js";
+import { sanitizeForSpeech } from "../../realtime/rag/tts.js";
 import { createRealtimeServer } from "../../realtime/server.js";
 
 async function eventually(check) {
@@ -331,6 +332,7 @@ test("RAG endpoints, очередь с WebSocket-прогрессом, прав�
                     cited_message_ids: [101]
                 };
             }
+            assert.ok(!system.includes("Мурр") && !system.includes("кошкодевочк"), "Standard SYSTEM_PROMPT must stay neutral");
             if (prompt.includes("гарантия") || prompt.includes("год выпуска")) {
                 return {
                     status: "partial",
@@ -478,6 +480,14 @@ test("RAG endpoints, очередь с WebSocket-прогрессом, прав�
     assert.equal(byImage.sources.length, 1);
     assert.equal(byImage.sources[0].messageId, 101);
     assert.equal(typeof byImage.meta.visionLatencyMs, "number");
+
+    // TTS endpoint и очистка текста для милой озвучки Нэко-тян
+    const speech = sanitizeForSpeech("• [ID: 101] Холодильник за 15 000 ₽ — https://t.me/abc ~ ня!");
+    assert.ok(speech.includes("объявление номер 101"));
+    assert.ok(speech.includes("15 000 рублей"));
+    assert.ok(!speech.includes("https://"));
+    assert.equal((await req("/rag/tts", { token: null, method: "POST", json: { text: "Ня" } })).status, 401);
+    assert.equal((await req("/rag/tts", { token: user, method: "POST", json: { text: "   " } })).status, 422);
 
     // Сбой при переиндексации не удаляет живой alias test_col и возвращает 503 на /ask
     failEmbed = true;
